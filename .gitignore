@@ -1,0 +1,48 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 The ZerythOS contributors
+
+# Dependencies and build output
+node_modules/
+dist/
+build/
+out/
+coverage/
+*.tsbuildinfo
+.cache/
+.turbo/
+.vitest/
+
+# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.local.json
+.npmrc
+credentials*.json
+
+# Logs and temp files
+*.log
+npm-debug.log*
+*.tmp
+tmp/
+.tmp/
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+*~
+
+# Native build artifacts (never bundle the keyring .node file)
+*.node
+
+# Local agent and tool state
+.claude/settings.local.json
+.claude/worktrees/

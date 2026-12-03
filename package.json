@@ -1,0 +1,15 @@
+{
+  "name": "zerythos",
+  "version": "0.0.0",
+  "private": true,
+  "description": "ZerythOS: repository skeleton. No application code yet.",
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "engines": { "node": ">=22.19" },
+  "scripts": {
+    "lint": "node scripts/check-spdx.mjs && node scripts/lint-personal.mjs",
+    "test": "node --test \"scripts/*.test.mjs\"",
+    "licence-gate": "node scripts/licence-gate.mjs",
+    "check": "npm run lint && npm test && npm run licence-gate"
+  }
+}

@@ -1,0 +1,28 @@
+ZerythOS third-party notices
+============================
+
+This commit bundles no third-party code and has no runtime dependencies. This file
+ships with every release artifact. The entries below are added when the matching
+dependency is first included; each is a precondition for that change.
+
+Reserved entries (not yet applicable, nothing below is shipped today)
+---------------------------------------------------------------------
+
+1. @napi-rs/keyring 2.1.2 (MIT), when added.
+   Its Linux prebuilt binaries statically link libdbus 1.14.4, licensed
+   "AFL-2.1 OR GPL-2.0-or-later". ZerythOS elects GPL-2.0-or-later for libdbus.
+   Copyrights and licence texts: see
+   node_modules/@napi-rs/keyring-linux-*/LICENSE.third-party.md.
+   Source: crates.io libdbus-sys 0.2.7 (vendored dbus 1.14.4).
+   Rules: pin exactly 2.1.2 with a lockfile integrity hash; ZerythOS is distributed
+   only as an npm package that depends on it; no node_modules or .node files are
+   bundled into ZerythOS artifacts; the package stays "external" in the bundler.
+   An entry in licence-elections.json is required (the licence gate enforces it).
+
+2. @modelcontextprotocol/client and @modelcontextprotocol/core, when added.
+   The full LICENSE file of the installed version, verbatim (transition paragraph,
+   Apache-2.0 text, MIT text with the LF Projects copyright line), plus version and
+   upstream URL, are added here.
+
+3. Every other inlined MIT/ISC/BSD/Python-2.0 dependency: notice text generated
+   from the lockfile at build time.
