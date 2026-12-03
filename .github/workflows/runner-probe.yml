@@ -1,0 +1,110 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 The ZerythOS contributors
+# One-off probe: which sandbox primitives do GitHub-hosted runners offer?
+# Read-only facts, no checkout, no secrets, no third-party actions.
+name: runner-probe
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/runner-probe.yml
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: probe (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-26.04]
+    steps:
+      - name: Host facts
+        continue-on-error: true
+        run: |
+          OUT="$RUNNER_TEMP/probe.tsv"
+          : > "$OUT"
+          row() { printf '%s\t%s\n' "$1" "$2" >> "$OUT"; }
+          row "uname -r" "$(uname -r 2>&1 || true)"
+          row "os-release VERSION" "$(. /etc/os-release 2>/dev/null; echo "${VERSION:-unknown}")"
+          row "runner user" "$(id -un 2>&1 || true) (uid $(id -u 2>&1 || true))"
+          row "kernel.apparmor_restrict_unprivileged_userns" "$(sysctl -n kernel.apparmor_restrict_unprivileged_userns 2>&1 | head -n1 || true)"
+          row "kernel.unprivileged_userns_clone" "$(sysctl -n kernel.unprivileged_userns_clone 2>&1 | head -n1 || true)"
+          row "user.max_user_namespaces" "$(sysctl -n user.max_user_namespaces 2>&1 | head -n1 || true)"
+          cat "$OUT"
+
+      - name: Landlock
+        continue-on-error: true
+        run: |
+          OUT="$RUNNER_TEMP/probe.tsv"
+          row() { printf '%s\t%s\n' "$1" "$2" >> "$OUT"; }
+          row "lsm list" "$(cat /sys/kernel/security/lsm 2>&1 || true)"
+          abi="$(python3 - <<'PY' 2>&1 || true
+          import ctypes, os
+          libc = ctypes.CDLL(None, use_errno=True)
+          NR = 444  # landlock_create_ruleset, x86_64
+          VERSION_FLAG = 1 << 0
+          r = libc.syscall(ctypes.c_long(NR), None, ctypes.c_size_t(0), ctypes.c_uint32(VERSION_FLAG))
+          if r < 0:
+              e = ctypes.get_errno()
+              print("errno %d (%s)" % (e, os.strerror(e)))
+          else:
+              print("ABI %d" % r)
+          PY
+          )"
+          row "landlock ABI" "$abi"
+          echo "$abi"
+
+      - name: Unprivileged user namespaces
+        continue-on-error: true
+        run: |
+          OUT="$RUNNER_TEMP/probe.tsv"
+          row() { printf '%s\t%s\n' "$1" "$2" >> "$OUT"; }
+          set +e
+          err="$(unshare -rn true 2>&1)"; rc=$?
+          row "unshare -rn true" "exit $rc${err:+; stderr: $err}"
+          err="$(unshare -r true 2>&1)"; rc=$?
+          row "unshare -r true (userns only)" "exit $rc${err:+; stderr: $err}"
+          err="$(unshare -n true 2>&1)"; rc=$?
+          row "unshare -n true (netns, no userns)" "exit $rc${err:+; stderr: $err}"
+          exit 0
+
+      - name: Network namespace via sudo
+        continue-on-error: true
+        run: |
+          OUT="$RUNNER_TEMP/probe.tsv"
+          row() { printf '%s\t%s\n' "$1" "$2" >> "$OUT"; }
+          set +e
+          err="$(sudo ip netns add zprobe 2>&1)"; rc=$?
+          row "sudo ip netns add" "exit $rc${err:+; stderr: $err}"
+          err="$(sudo ip netns exec zprobe ip link 2>&1 | tr '\n' ' ')"; rc=$?
+          row "sudo ip netns exec ip link" "exit $rc; $err"
+          err="$(sudo ip netns delete zprobe 2>&1)"; rc=$?
+          row "sudo ip netns delete" "exit $rc${err:+; stderr: $err}"
+          exit 0
+
+      - name: Summary
+        if: always()
+        continue-on-error: true
+        env:
+          PROBE_OS: ${{ matrix.os }}
+        run: |
+          OUT="$RUNNER_TEMP/probe.tsv"
+          {
+            echo "### Runner probe: $PROBE_OS"
+            echo
+            echo "| Check | Result |"
+            echo "|---|---|"
+            if [ -f "$OUT" ]; then
+              while IFS=$'\t' read -r k v; do
+                v="${v//|/\\|}"
+                echo "| $k | \`${v:-empty}\` |"
+              done < "$OUT"
+            else
+              echo "| probe | no results file |"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
