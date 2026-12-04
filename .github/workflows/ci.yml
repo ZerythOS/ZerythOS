@@ -19,6 +19,11 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
+    env:
+      ACTIONLINT_VERSION: '1.7.12'
+      ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+      ZIZMOR_VERSION: '1.33.1'
+      ZIZMOR_SHA256: 3e6a301c7a820a2501915f5a9de8c0486da82bdec7965f068477538a98743d43
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -33,11 +38,26 @@ jobs:
         env:
           ZERYTH_LINT_DENY: ${{ vars.ZERYTH_LINT_DENY }}
         run: node scripts/lint-personal.mjs
+      - name: Install actionlint and zizmor (pinned releases, checksum verified)
+        run: |
+          mkdir -p "$RUNNER_TEMP/lintbin"
+          curl -fsSL -o "$RUNNER_TEMP/actionlint.tgz" "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          echo "${ACTIONLINT_SHA256}  $RUNNER_TEMP/actionlint.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/actionlint.tgz" -C "$RUNNER_TEMP/lintbin" actionlint
+          curl -fsSL -o "$RUNNER_TEMP/zizmor.tgz" "https://github.com/zizmorcore/zizmor/releases/download/v${ZIZMOR_VERSION}/zizmor-x86_64-unknown-linux-gnu.tar.gz"
+          echo "${ZIZMOR_SHA256}  $RUNNER_TEMP/zizmor.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/zizmor.tgz" -C "$RUNNER_TEMP/lintbin" zizmor
+      - name: actionlint (workflows)
+        run: '"$RUNNER_TEMP/lintbin/actionlint" -color'
+      - name: zizmor (workflows, offline)
+        run: '"$RUNNER_TEMP/lintbin/zizmor" --offline --no-progress --color never .github/workflows'
       - run: npm ci --ignore-scripts
       - name: Typecheck
         run: npm run typecheck
-      - name: oxlint (type-aware)
+      - name: oxlint (type-aware, architecture rules A-24 / I1 / I3 / I10)
         run: npm run oxlint
+      - name: Architecture lint negative self-test (A-24)
+        run: npm run lint:arch-selftest
 
   unit:
     runs-on: ubuntu-24.04
