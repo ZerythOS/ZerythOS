@@ -26,8 +26,21 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const LOOPBACK_HOSTS: readonly string[] = ['localhost', '127.0.0.1', '[::1]'];
 const SECRET_PARAMS: readonly string[] = ['key', 'api_key', 'api-key', 'apikey', 'token', 'access_token'];
 
+function hasControlChar(value: string): boolean {
+  for (const ch of value) {
+    const c = ch.codePointAt(0) ?? 0;
+    if (c <= 0x1f || (c >= 0x7f && c <= 0x9f)) return true;
+  }
+  return false;
+}
+
 /** Why a URL is not acceptable as a base URL or proxy (2.3.2 A-11, 2.6.1 A-14), or undefined if it is. */
 export function urlProblem(value: string, opts: { readonly httpsOnly: boolean }): string | undefined {
+  // The WHATWG parser forgives what other parsers (and a human reading the file) do not: it strips tabs
+  // and newlines, trims control characters, turns a backslash into a slash and accepts "http:localhost".
+  // The text that was reviewed must be the text that is parsed, so none of that is let through.
+  if (/[\s\\]/u.test(value) || hasControlChar(value)) return 'whitespace, control characters and backslashes are not allowed in a URL';
+  if (!/^https?:\/\//.test(value)) return 'must start with http:// or https://';
   let u: URL;
   try {
     u = new URL(value);
@@ -44,11 +57,29 @@ export function urlProblem(value: string, opts: { readonly httpsOnly: boolean })
   return opts.httpsOnly ? 'only https is allowed' : 'https is required (plain http only for loopback)';
 }
 
+/** The canonical form of a URL that already passed urlProblem(), or the input if it does not parse. */
+function canonicalUrl(value: string): string {
+  try {
+    return new URL(value).href;
+  } catch {
+    return value;
+  }
+}
+
+/**
+ * A URL string that passed urlProblem(). The stored value is new URL(v).href, never the raw text, so
+ * every later reader (egress check, client, log line) sees the one form the parser agrees on.
+ */
 function url(max: number, opts: { readonly httpsOnly: boolean }): z.ZodString {
-  return z.string().max(max).superRefine((v, ctx) => {
-    const problem = urlProblem(v, opts);
-    if (problem !== undefined) ctx.addIssue({ code: 'custom', message: problem });
-  });
+  return z
+    .string()
+    .max(max)
+    .superRefine((v, ctx) => {
+      const problem = urlProblem(v, opts);
+      if (problem !== undefined) ctx.addIssue({ code: 'custom', message: problem });
+    })
+    .overwrite(canonicalUrl)
+    .max(max); // the canonical form (percent-encoding, IDNA) can be longer than the input
 }
 
 function uniqueIds(items: ReadonlyArray<{ readonly id: string }>, ctx: z.RefinementCtx): void {
