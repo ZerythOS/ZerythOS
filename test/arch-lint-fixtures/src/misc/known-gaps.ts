@@ -15,3 +15,5 @@ void import('node:' + 'vm');
 void import(`node:${name}`);
 const proc = process;
 void proc.getBuiltinModule('node:vm');
+// A package.json "imports" alias into test/ passes (oxlint matches the specifier text only). None is defined; keep it that way.
+import '#test/x';

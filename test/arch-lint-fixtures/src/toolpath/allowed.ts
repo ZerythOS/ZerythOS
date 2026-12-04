@@ -5,4 +5,5 @@
 import '../tools/read.ts';
 import '../exec/run.ts';
 import 'node:child_process';
+import 'child_process';
 import 'node:fs';
