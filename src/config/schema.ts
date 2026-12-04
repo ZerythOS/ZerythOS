@@ -21,6 +21,8 @@ const KEY_NAME = /^[A-Za-z][A-Za-z0-9_.-]{0,63}$/;
 // A file name inside the config root (hooks/, policy/). No separators: nothing outside the root.
 const FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 const HOSTNAME = /^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/;
+// A model id: printable ASCII, no spaces (it ends up in logs and request bodies).
+const MODEL_ID = /^[\x21-\x7e]+$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 const LOOPBACK_HOSTS: readonly string[] = ['localhost', '127.0.0.1', '[::1]'];
@@ -93,7 +95,7 @@ function uniqueIds(items: ReadonlyArray<{ readonly id: string }>, ctx: z.Refinem
 const usd = z.number().min(0).max(1_000_000);
 
 const Price = z.strictObject({
-  model: z.string().min(1).max(128),
+  model: z.string().min(1).max(128).regex(MODEL_ID),
   input: usd,
   output: usd,
   cacheRead: usd.optional(),

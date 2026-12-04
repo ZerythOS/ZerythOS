@@ -19,7 +19,7 @@ function withIds<T extends { id: string }>(item: fc.Arbitrary<T>): fc.Arbitrary<
 
 const price = fc.record(
   {
-    model: fc.string({ minLength: 1, maxLength: 24 }),
+    model: fc.stringMatching(/^[\x21-\x7e]{1,24}$/),
     input: money,
     output: money,
     cacheRead: money,
