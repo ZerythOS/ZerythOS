@@ -49,8 +49,10 @@ jobs:
           tar -xzf "$RUNNER_TEMP/zizmor.tgz" -C "$RUNNER_TEMP/lintbin" zizmor
       - name: actionlint (workflows)
         run: '"$RUNNER_TEMP/lintbin/actionlint" -color'
-      - name: zizmor (.github, offline)
-        run: '"$RUNNER_TEMP/lintbin/zizmor" --offline --no-progress --color never .github'
+      - name: zizmor (.github, online)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: '"$RUNNER_TEMP/lintbin/zizmor" --no-progress --color never .github'
       - run: npm ci --ignore-scripts
       - name: Typecheck
         run: npm run typecheck
