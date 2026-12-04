@@ -5,7 +5,7 @@
 // .env. No module-level state, no process.exit: it returns a result and the caller decides.
 import { closeSync, constants, fstatSync, openSync, readSync } from 'node:fs';
 import { join } from 'node:path';
-import { LineCounter, type Node, isAlias, isMap, isPair, isSeq, parseDocument, type YAMLError } from 'yaml';
+import { LineCounter, type Node, isAlias, isMap, isPair, isScalar, isSeq, parseDocument, type YAMLError } from 'yaml';
 import { type Config, ConfigSchema } from './schema.ts';
 import { CONFIG_FILE_NAME, type ConfigEnv, resolveConfigRoot } from './paths.ts';
 
@@ -124,8 +124,11 @@ function yamlProblem(e: YAMLError, isWarning: boolean): ConfigIssue {
  * yaml has no depth option and counts aliases only while converting, so both are enforced here, on the
  * parsed node tree and before any conversion to a JS value. Iterative on purpose: the walk itself must
  * not overflow the stack on hostile input. Depth counts nested collections; the root mapping is level 1.
+ * Duplicate mapping keys are found here too, with a Set (linear): yaml's own uniqueKeys check compares
+ * every key with every other one, which is quadratic and takes seconds on a 256 KiB file of unique keys.
+ * A key counts by its string form, since that is what the conversion to a JS object would collapse.
  */
-function checkTree(root: Node | null): ConfigIssue | undefined {
+function checkTree(root: Node | null, lines: LineCounter): ConfigIssue | undefined {
   const stack: Array<{ node: unknown; depth: number }> = [{ node: root, depth: 0 }];
   for (let top = stack.pop(); top !== undefined; top = stack.pop()) {
     const { node } = top;
@@ -134,7 +137,19 @@ function checkTree(root: Node | null): ConfigIssue | undefined {
       stack.push({ node: node.key, depth: top.depth }, { node: node.value, depth: top.depth });
     } else if (isMap(node) || isSeq(node)) {
       if (top.depth + 1 > MAX_YAML_DEPTH) return yamlIssue('YAML nesting is deeper than ' + String(MAX_YAML_DEPTH) + ' levels');
-      for (const item of node.items) stack.push({ node: item, depth: top.depth + 1 });
+      const seen = isMap(node) ? new Set<string>() : undefined;
+      for (const item of node.items) {
+        if (seen !== undefined && isPair(item) && isScalar(item.key)) {
+          const key = String(item.key.value);
+          if (seen.has(key)) {
+            const at = item.key.range?.[0];
+            const line = at === undefined ? undefined : lines.linePos(at).line;
+            return yamlIssue('duplicate mapping key' + (line === undefined ? '' : ' (line ' + String(line) + ')'));
+          }
+          seen.add(key);
+        }
+        stack.push({ node: item, depth: top.depth + 1 });
+      }
     }
   }
   return undefined;
@@ -152,26 +167,27 @@ export function parseConfigText(text: string): ConfigParse {
   let value: unknown;
   try {
     // Core schema (the yaml default), YAML 1.2 only: merge keys off, no YAML 1.1 tags (!!binary, !!set,
-    // ...), no custom tags, mapping keys must be strings, duplicate keys are errors. Only the first
+    // ...), no custom tags, mapping keys must be strings, duplicate keys are errors (checkTree). Only the first
     // document is composed; a second one is an error (MULTIPLE_DOCS). Not logLevel 'silent': that
     // switch also turns the MULTIPLE_DOCS error off. parseDocument never prints, it only collects.
+    const lineCounter = new LineCounter();
     const doc = parseDocument(text, {
       schema: 'core',
       version: '1.2',
       merge: false,
       resolveKnownTags: false,
       customTags: null,
-      uniqueKeys: true,
+      uniqueKeys: false, // checked in checkTree: yaml's own check is O(n^2)
       stringKeys: true,
       strict: true,
       intAsBigInt: false,
       prettyErrors: true,
       logLevel: 'error',
-      lineCounter: new LineCounter(),
+      lineCounter,
     });
     const problem = doc.errors[0] ?? doc.warnings[0];
     if (problem !== undefined) return { ok: false, issues: [yamlProblem(problem, doc.errors.length === 0)] };
-    const treeIssue = checkTree(doc.contents);
+    const treeIssue = checkTree(doc.contents, lineCounter);
     if (treeIssue !== undefined) return { ok: false, issues: [treeIssue] };
     // maxAliasCount 0 is the backstop: any alias that slipped past checkTree throws instead of expanding.
     value = doc.toJS({ maxAliasCount: 0 });
