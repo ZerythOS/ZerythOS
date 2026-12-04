@@ -153,6 +153,27 @@ describe('loopback: A-23 limits (oversize frame and oversize field)', () => {
     expect(errorOf(r)).toMatchObject({ code: 'field_too_large', data: { field } });
   });
 
+  // An oversize name far over its cap but inside the frame cap must still be field_too_large with the
+  // request's id: the length check stops validation before the name pattern runs on megabytes of text
+  // (on such input V8's regexp engine throws RangeError, which only the last-resort catch would answer,
+  // as internal_error with id null).
+  it.each([
+    ['method', 'r1', { method: 'a.'.repeat(4_000_000) }],
+    ['id', null, { id: 'a.'.repeat(4_000_000) }],
+    ['agentId', 'r1', { agentId: 'a.'.repeat(4_000_000) }],
+  ])('a multi-MB %s inside the frame cap gets field_too_large, not the catch-all', async (field, id, over) => {
+    const t = transport();
+    const frame = JSON.stringify(req(null, over));
+    expect(frame.length).toBeGreaterThan(8_000_000);
+    expect(new TextEncoder().encode(frame).length).toBeLessThanOrEqual(t.maxFrameBytes);
+    expect(decode(await t.receive(frame))).toEqual({
+      v: 1,
+      id,
+      ok: false,
+      error: { code: 'field_too_large', message: 'a field exceeds its maximum size', data: { field } },
+    });
+  });
+
   it('oversize arrays, objects, keys and nesting inside params are field_too_large', async () => {
     const t = transport();
     let deep: JsonValue = 1;
@@ -308,6 +329,18 @@ describe('loopback: events', () => {
     expect(await t.emit(ev(0, { agentId: undefined }))).toEqual({ ok: false, error: 'invalid_frame' });
     expect(await t.emit(ev(-1))).toEqual({ ok: false, error: 'invalid_frame' });
     expect(await t.emit(null)).toEqual({ ok: false, error: 'invalid_frame' });
+  });
+
+  it('a multi-MB event type inside the frame cap is field_too_large, not invalid_frame', async () => {
+    const t = transport();
+    let delivered = 0;
+    t.subscribe(() => {
+      delivered += 1;
+    });
+    const sent = ev(0, { type: 'a.'.repeat(4_000_000) });
+    expect(new TextEncoder().encode(JSON.stringify(sent)).length).toBeLessThanOrEqual(t.maxFrameBytes);
+    expect(await t.emit(sent)).toEqual({ ok: false, error: 'field_too_large' });
+    expect(delivered).toBe(0);
   });
 
   it('a throwing subscriber is contained and counted; the others still get the event', async () => {

@@ -45,10 +45,13 @@ const TOKEN = /^[A-Za-z0-9._:-]+$/;
 const NAME = /^[a-z][A-Za-z0-9]*(\.[a-z][A-Za-z0-9]*)*$/;
 
 export const VersionSchema = z.literal(PROTOCOL_VERSION);
-export const IdSchema = z.string().min(1).max(MAX_ID_CHARS).regex(TOKEN);
-export const AgentIdSchema = z.string().min(1).max(MAX_AGENT_ID_CHARS).regex(TOKEN);
-export const MethodSchema = z.string().min(1).max(MAX_NAME_CHARS).regex(NAME);
-export const EventTypeSchema = z.string().min(1).max(MAX_NAME_CHARS).regex(NAME);
+// zod 4 runs the remaining checks after a failed one unless it aborts. `abort: true` on the length cap
+// keeps the pattern off an oversize string: on megabytes of text NAME's repeated group makes V8's regexp
+// engine throw RangeError instead of returning an issue.
+export const IdSchema = z.string().min(1).max(MAX_ID_CHARS, { abort: true }).regex(TOKEN);
+export const AgentIdSchema = z.string().min(1).max(MAX_AGENT_ID_CHARS, { abort: true }).regex(TOKEN);
+export const MethodSchema = z.string().min(1).max(MAX_NAME_CHARS, { abort: true }).regex(NAME);
+export const EventTypeSchema = z.string().min(1).max(MAX_NAME_CHARS, { abort: true }).regex(NAME);
 
 /**
  * Transport and dispatch error codes. Application-level errors of individual methods are not defined
@@ -69,7 +72,7 @@ export type ErrorCode = (typeof ERROR_CODES)[number];
 
 export const ErrorSchema = z.strictObject({
   code: z.enum(ERROR_CODES),
-  message: z.string().max(MAX_ERROR_MESSAGE_CHARS),
+  message: z.string().min(1).max(MAX_ERROR_MESSAGE_CHARS),
   data: JsonValueSchema.optional(),
 });
 

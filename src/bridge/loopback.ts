@@ -9,8 +9,8 @@
 // error Response. No path throws or rejects: a handler that throws, a result that is not plain JSON and
 // a response that would be too large all become error Responses too.
 //
-// Error responses carry fixed messages and, at most, numbers and the name of a top-level envelope key.
-// They never echo input (untrusted text, I8).
+// Error responses carry only the validated request id, fixed message text, numbers and the names of
+// top-level envelope keys. Nothing else from the input is echoed (untrusted text, I8).
 //
 // Known gaps (P0 stub; the rest is P1):
 // - payloads are generic bounded JSON; per-method params/result schemas come with the method table;

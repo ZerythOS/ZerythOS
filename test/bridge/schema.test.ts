@@ -3,14 +3,20 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import {
+  AgentIdSchema,
   BOUNDED_JSON_META,
   ERROR_CODES,
+  ErrorSchema,
   EventSchema,
+  EventTypeSchema,
+  IdSchema,
   JSON_LIMITS,
   JsonValueSchema,
   MAX_AGENT_ID_CHARS,
+  MAX_ERROR_MESSAGE_CHARS,
   MAX_ID_CHARS,
   MAX_NAME_CHARS,
+  MethodSchema,
   PROTOCOL_VERSION,
   RequestSchema,
   ResponseSchema,
@@ -117,6 +123,35 @@ describe('bridge schemas: Request', () => {
   );
 });
 
+describe('bridge schemas: a length cap stops validation before the pattern runs', () => {
+  // zod 4 keeps running a string's checks after .max() fails unless that check aborts. The NAME
+  // pattern on a multi-MB string makes V8's regexp engine throw RangeError, so an oversize name inside
+  // a legal frame used to escape as a thrown error instead of a too_big issue.
+  // 8,000,000 characters each: far over every cap, inside the 8 MiB frame. The token one also breaks the
+  // id pattern, so a pattern issue next to too_big would show that validation went on.
+  const hugeName = 'a.'.repeat(4_000_000);
+  const hugeToken = 'a/'.repeat(4_000_000);
+
+  it.each([
+    ['MethodSchema', MethodSchema, hugeName],
+    ['EventTypeSchema', EventTypeSchema, hugeName],
+    ['IdSchema', IdSchema, hugeToken],
+    ['AgentIdSchema', AgentIdSchema, hugeToken],
+  ])('%s reports only too_big for a multi-MB string and never throws', (_name, schema, huge) => {
+    let codes: string[] | undefined;
+    expect(() => {
+      codes = schema.safeParse(huge).error?.issues.map((i) => i.code);
+    }).not.toThrow();
+    expect(codes).toEqual(['too_big']);
+  });
+
+  it('a name at the cap still runs the pattern', () => {
+    expect(MethodSchema.safeParse('m'.repeat(MAX_NAME_CHARS)).success).toBe(true);
+    expect(MethodSchema.safeParse('M'.repeat(MAX_NAME_CHARS)).error?.issues.map((i) => i.code)).toEqual(['invalid_format']);
+    expect(IdSchema.safeParse('/'.repeat(MAX_ID_CHARS)).error?.issues.map((i) => i.code)).toEqual(['invalid_format']);
+  });
+});
+
 describe('bridge schemas: Response and Event', () => {
   it('accepts ok and error responses; an error id may be null', () => {
     expect(ResponseSchema.safeParse({ v: 1, id: 'r1', ok: true, result: [1, 'x'] }).success).toBe(true);
@@ -130,6 +165,16 @@ describe('bridge schemas: Response and Event', () => {
     const err = { v: 1, id: 'r1', ok: false, error: { code: 'teapot', message: 'm' } };
     expect(ResponseSchema.safeParse(err).success).toBe(false);
     expect(ERROR_CODES).not.toContain('teapot');
+  });
+
+  it('error.message is 1..MAX_ERROR_MESSAGE_CHARS characters', () => {
+    const msg = (message: string) => ErrorSchema.safeParse({ code: 'internal_error', message }).success;
+    expect(msg('')).toBe(false);
+    expect(msg('m')).toBe(true);
+    expect(msg('m'.repeat(MAX_ERROR_MESSAGE_CHARS))).toBe(true);
+    expect(msg('m'.repeat(MAX_ERROR_MESSAGE_CHARS + 1))).toBe(false);
+    const empty = { v: 1, id: 'r1', ok: false, error: { code: 'internal_error', message: '' } };
+    expect(ResponseSchema.safeParse(empty).success).toBe(false);
   });
 
   it('accepts an event and bounds seq', () => {
