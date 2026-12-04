@@ -3,7 +3,7 @@
 // ARCH-LINT FIXTURE: deliberately violates the architecture lint. Never imported, never run, never typechecked.
 // Pins M2 (src to test/scripts laundering). Relative, bare-rooted and absolute forms, with and without extension,
 // static, dynamic literal, re-export and type imports all fire. The look-alike names at the end must stay silent.
-// arch-lint-expect: no-restricted-imports=24
+// arch-lint-expect: no-restricted-imports=27, zeryth/arch-imports=23
 import '../../test/helpers/egress.ts';
 import '../../test/helpers/egress';
 import '../../test/helpers/egress.js';

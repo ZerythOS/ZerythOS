@@ -1,0 +1,7 @@
+{
+  // comment, then a trailing comma
+  "compilerOptions": {
+    "strict": true,
+    "baseUrl": ".",
+  },
+}

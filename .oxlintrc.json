@@ -4,6 +4,12 @@
     "typescript",
     "import"
   ],
+  "jsPlugins": [
+    {
+      "name": "zeryth",
+      "specifier": "./scripts/oxlint-zeryth-arch.mjs"
+    }
+  ],
   "options": {
     "typeAware": true
   },
@@ -282,6 +288,34 @@
           {
             "name": "node:child_process",
             "message": "I3 single tool path: only the executor zone (src/toolpath, src/tools, src/exec, src/host) may spawn processes."
+          },
+          {
+            "name": "sqlite",
+            "message": "node:sqlite is not allowed in src: sqlite's loadExtension is a dlopen (native code in-process, SEC-05, A-24)."
+          },
+          {
+            "name": "node:sqlite",
+            "message": "node:sqlite is not allowed in src: sqlite's loadExtension is a dlopen (native code in-process, SEC-05, A-24)."
+          },
+          {
+            "name": "repl",
+            "message": "repl / node:repl evaluate arbitrary code (an eval backdoor); only test code may use it (A-24)."
+          },
+          {
+            "name": "node:repl",
+            "message": "repl / node:repl evaluate arbitrary code (an eval backdoor); only test code may use it (A-24)."
+          },
+          {
+            "name": "node:test",
+            "message": "node:test is not allowed in src: its run() spawns processes (I3). Test runners belong in test/."
+          },
+          {
+            "name": "process",
+            "message": "process is not allowed in src: a named import of getBuiltinModule/binding/dlopen from it bypasses the no-restricted-properties bans (Vera gate 4, N5). Use the global process object."
+          },
+          {
+            "name": "node:process",
+            "message": "node:process is not allowed in src: a named import of getBuiltinModule/binding/dlopen from it bypasses the no-restricted-properties bans (Vera gate 4, N5). Use the global process object."
           }
         ],
         "patterns": [
@@ -309,6 +343,10 @@
               "**/scripts/**"
             ],
             "message": "Production code must not import from test/ or scripts/ (src to test laundering would bypass the import bans through a helper that is exempt from them)."
+          },
+          {
+            "regex": "(?i)^[\\s\\S]{257}|^(data|blob|https?|file):|[^a-z0-9@._/:-]|^/|^$|//|(^|/)([^/]*[^/.][^/]*|\\.\\.\\.+)/((.*/)?\\.\\.?(/|$)|$)",
+            "message": "Import specifiers must be plain relative or package names matching [a-z0-9@._/:-]: data:, blob:, http(s):, file: URLs, absolute paths and any other character (percent, backslash, whitespace, #imports aliases) can re-export a builtin, be normalised by the WHATWG URL parser into a different path, or hide a path from the zone globs (A-24). An empty specifier, an empty segment, and a \".\" or \"..\" segment after the leading ./ ../ run are rejected too: Node resolves \"pkg/../../x\" through a package without exports to any file in the repository (Vera gate 5 F2)."
           }
         ]
       }
@@ -372,6 +410,15 @@
   "overrides": [
     {
       "files": [
+        "src/**",
+        "test/arch-lint-fixtures/src/**"
+      ],
+      "rules": {
+        "zeryth/arch-imports": "error"
+      }
+    },
+    {
+      "files": [
         "src/net/**",
         "test/arch-lint-fixtures/src/net/**"
       ],
@@ -427,6 +474,34 @@
               {
                 "name": "node:child_process",
                 "message": "I3 single tool path: only the executor zone (src/toolpath, src/tools, src/exec, src/host) may spawn processes."
+              },
+              {
+                "name": "sqlite",
+                "message": "node:sqlite is not allowed in src: sqlite's loadExtension is a dlopen (native code in-process, SEC-05, A-24)."
+              },
+              {
+                "name": "node:sqlite",
+                "message": "node:sqlite is not allowed in src: sqlite's loadExtension is a dlopen (native code in-process, SEC-05, A-24)."
+              },
+              {
+                "name": "repl",
+                "message": "repl / node:repl evaluate arbitrary code (an eval backdoor); only test code may use it (A-24)."
+              },
+              {
+                "name": "node:repl",
+                "message": "repl / node:repl evaluate arbitrary code (an eval backdoor); only test code may use it (A-24)."
+              },
+              {
+                "name": "node:test",
+                "message": "node:test is not allowed in src: its run() spawns processes (I3). Test runners belong in test/."
+              },
+              {
+                "name": "process",
+                "message": "process is not allowed in src: a named import of getBuiltinModule/binding/dlopen from it bypasses the no-restricted-properties bans (Vera gate 4, N5). Use the global process object."
+              },
+              {
+                "name": "node:process",
+                "message": "node:process is not allowed in src: a named import of getBuiltinModule/binding/dlopen from it bypasses the no-restricted-properties bans (Vera gate 4, N5). Use the global process object."
               }
             ],
             "patterns": [
@@ -454,6 +529,10 @@
                   "**/scripts/**"
                 ],
                 "message": "Production code must not import from test/ or scripts/ (src to test laundering would bypass the import bans through a helper that is exempt from them)."
+              },
+              {
+                "regex": "(?i)^[\\s\\S]{257}|^(data|blob|https?|file):|[^a-z0-9@._/:-]|^/|^$|//|(^|/)([^/]*[^/.][^/]*|\\.\\.\\.+)/((.*/)?\\.\\.?(/|$)|$)",
+                "message": "Import specifiers must be plain relative or package names matching [a-z0-9@._/:-]: data:, blob:, http(s):, file: URLs, absolute paths and any other character (percent, backslash, whitespace, #imports aliases) can re-export a builtin, be normalised by the WHATWG URL parser into a different path, or hide a path from the zone globs (A-24). An empty specifier, an empty segment, and a \".\" or \"..\" segment after the leading ./ ../ run are rejected too: Node resolves \"pkg/../../x\" through a package without exports to any file in the repository (Vera gate 5 F2)."
               }
             ]
           }
@@ -701,6 +780,34 @@
               {
                 "name": "node:cluster",
                 "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port. (Internal _http_*/_tls_* modules, inspector and cluster reach the network too.)"
+              },
+              {
+                "name": "sqlite",
+                "message": "node:sqlite is not allowed in src: sqlite's loadExtension is a dlopen (native code in-process, SEC-05, A-24)."
+              },
+              {
+                "name": "node:sqlite",
+                "message": "node:sqlite is not allowed in src: sqlite's loadExtension is a dlopen (native code in-process, SEC-05, A-24)."
+              },
+              {
+                "name": "repl",
+                "message": "repl / node:repl evaluate arbitrary code (an eval backdoor); only test code may use it (A-24)."
+              },
+              {
+                "name": "node:repl",
+                "message": "repl / node:repl evaluate arbitrary code (an eval backdoor); only test code may use it (A-24)."
+              },
+              {
+                "name": "node:test",
+                "message": "node:test is not allowed in src: its run() spawns processes (I3). Test runners belong in test/."
+              },
+              {
+                "name": "process",
+                "message": "process is not allowed in src: a named import of getBuiltinModule/binding/dlopen from it bypasses the no-restricted-properties bans (Vera gate 4, N5). Use the global process object."
+              },
+              {
+                "name": "node:process",
+                "message": "node:process is not allowed in src: a named import of getBuiltinModule/binding/dlopen from it bypasses the no-restricted-properties bans (Vera gate 4, N5). Use the global process object."
               }
             ],
             "patterns": [
@@ -719,6 +826,10 @@
                   "**/scripts/**"
                 ],
                 "message": "Production code must not import from test/ or scripts/ (src to test laundering would bypass the import bans through a helper that is exempt from them)."
+              },
+              {
+                "regex": "(?i)^[\\s\\S]{257}|^(data|blob|https?|file):|[^a-z0-9@._/:-]|^/|^$|//|(^|/)([^/]*[^/.][^/]*|\\.\\.\\.+)/((.*/)?\\.\\.?(/|$)|$)",
+                "message": "Import specifiers must be plain relative or package names matching [a-z0-9@._/:-]: data:, blob:, http(s):, file: URLs, absolute paths and any other character (percent, backslash, whitespace, #imports aliases) can re-export a builtin, be normalised by the WHATWG URL parser into a different path, or hide a path from the zone globs (A-24). An empty specifier, an empty segment, and a \".\" or \"..\" segment after the leading ./ ../ run are rejected too: Node resolves \"pkg/../../x\" through a package without exports to any file in the repository (Vera gate 5 F2)."
               }
             ]
           }
@@ -1066,6 +1177,18 @@
               {
                 "name": "node:inspector/promises",
                 "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port. (Internal _http_*/_tls_* modules, inspector and cluster reach the network too.)"
+              },
+              {
+                "name": "sqlite",
+                "message": "node:sqlite is not allowed in src: sqlite's loadExtension is a dlopen (native code in-process, SEC-05, A-24)."
+              },
+              {
+                "name": "node:sqlite",
+                "message": "node:sqlite is not allowed in src: sqlite's loadExtension is a dlopen (native code in-process, SEC-05, A-24)."
+              },
+              {
+                "name": "node:test",
+                "message": "node:test is not allowed in src: its run() spawns processes (I3). Test runners belong in test/."
               }
             ],
             "patterns": [
@@ -1102,6 +1225,10 @@
                   "**/scripts/**"
                 ],
                 "message": "Production code must not import from test/ or scripts/ (src to test laundering would bypass the import bans through a helper that is exempt from them)."
+              },
+              {
+                "regex": "(?i)^[\\s\\S]{257}|^(data|blob|https?|file):|[^a-z0-9@._/:-]|^/|^$|//|(^|/)([^/]*[^/.][^/]*|\\.\\.\\.+)/((.*/)?\\.\\.?(/|$)|$)",
+                "message": "Import specifiers must be plain relative or package names matching [a-z0-9@._/:-]: data:, blob:, http(s):, file: URLs, absolute paths and any other character (percent, backslash, whitespace, #imports aliases) can re-export a builtin, be normalised by the WHATWG URL parser into a different path, or hide a path from the zone globs (A-24). An empty specifier, an empty segment, and a \".\" or \"..\" segment after the leading ./ ../ run are rejected too: Node resolves \"pkg/../../x\" through a package without exports to any file in the repository (Vera gate 5 F2)."
               }
             ]
           }
