@@ -9,9 +9,11 @@
     "node": ">=26"
   },
   "scripts": {
-    "lint": "node scripts/check-spdx.mjs && node scripts/lint-personal.mjs && npm run oxlint",
+    "lint": "node scripts/check-spdx.mjs && node scripts/lint-personal.mjs && npm run lint:arch-checks && npm run oxlint && npm run lint:arch-selftest",
     "typecheck": "tsc --noEmit",
-    "oxlint": "oxlint --type-aware --deny-warnings src test vitest.config.ts",
+    "oxlint": "node scripts/run-oxlint.mjs",
+    "lint:arch-checks": "node scripts/check-arch.mjs",
+    "lint:arch-selftest": "node scripts/arch-lint-selftest.mjs",
     "test": "npm run test:unit && npm run test:scripts",
     "licence-gate": "node scripts/licence-gate.mjs",
     "check": "npm run lint && npm test && npm run licence-gate",

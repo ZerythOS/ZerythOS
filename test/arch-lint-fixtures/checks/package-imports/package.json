@@ -1,0 +1,1 @@
+{ "name": "aliased", "private": true, "imports": { "#test/*": "./test/*" } }
