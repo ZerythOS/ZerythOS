@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The ZerythOS contributors
 // Unit tests for the zeryth/arch-imports rule with a hand-built context. They pin what a real oxlint run cannot provoke:
 // specifier offsets that disagree with the source text (alpha-API drift) must be reported, never skipped. They also pin
-// the specifier deny pattern (Vera gate 5 F2) and that every "regex" entry in .oxlintrc.json is its exact twin.
+// the specifier deny pattern (security review gate 5 F2) and that every "regex" entry in .oxlintrc.json is its exact twin.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';

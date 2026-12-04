@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 The ZerythOS contributors
-// Architecture checks that oxlint cannot express (Vera gates 2, 3 and 4). The import-specifier rules themselves live in the
+// Architecture checks that oxlint cannot express (security review gates 2, 3 and 4). The import-specifier rules themselves live in the
 // oxlint JS plugin scripts/oxlint-zeryth-arch.mjs; this script covers what a lint rule cannot police:
 //
 //   1. Inline disable comments. "eslint-disable" / "oxlint-disable" (also -next-line, -line, -enable) silence JS-plugin
@@ -12,7 +12,7 @@
 //   3. package.json. Root: no "imports" (#aliases), no "exports" (self-reference "zerythos/x" aliases any path), no
 //      "workspaces". Every dependency name must be a valid npm name and every spec (dependencies, devDependencies,
 //      optionalDependencies, peerDependencies, overrides, and the same fields of package-lock.json packages[""]) must be
-//      an exact semver version that does not end in .tgz/.tar/.tar.gz (Vera gate 5 F1): npm ci installs a "h.tgz" / "." /
+//      an exact semver version that does not end in .tgz/.tar/.tar.gz (security review gate 5 F1): npm ci installs a "h.tgz" / "." /
 //      "1.0.0-x.tgz" / file: / git / URL / npm: alias spec from package.json and ignores a forged lockfile "resolved", so a
 //      range or tag allow-list is not enough.
 //      "overrides" may also hold a "$name" reference. package-lock.json: every other key must be a node_modules/<name>
@@ -228,7 +228,7 @@ export function lockfileSources(text) {
     } else if (Object.hasOwn(entry, 'link')) {
       // Any "link" field, not only true: arborist treats every truthy value as a link to the directory named by
       // "resolved", so { link: 1, resolved: "https://registry.npmjs.org/h/-/h-1.0.0.tgz" } symlinks a committed
-      // "https:/registry.npmjs.org/h/-/h-1.0.0.tgz/" directory into node_modules (Nova gate 6 adversarial pass).
+      // "https:/registry.npmjs.org/h/-/h-1.0.0.tgz/" directory into node_modules (security review gate 6 adversarial pass).
       hits.push({ line, reason: 'package-lock.json "' + key + '" is a link (local directory aliased into node_modules)' });
     } else if (name === undefined) {
       hits.push({ line, reason: 'package-lock.json "' + key + '" is not a node_modules/<valid npm name> path (local or workspace package)' });

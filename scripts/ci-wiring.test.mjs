@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 The ZerythOS contributors
-// Pins how CI and package.json wire the architecture lint (Vera gate 5 F3, F4). A lint script that is never called, or an
+// Pins how CI and package.json wire the architecture lint (security review gate 5 F3, F4). A lint script that is never called, or an
 // npm install that a committed .npmrc can redirect, would pass every other test.
 //   - every job that runs npm refuses repo-supplied package-manager config first (.npmrc, .yarnrc*, pnpm-*, and
-//     npm-shrinkwrap.json, which npm ci prefers to package-lock.json: Vera gate 6 G1); the guard's shell snippet is executed
+//     npm-shrinkwrap.json, which npm ci prefers to package-lock.json: security review gate 6 G1); the guard's shell snippet is executed
 //     here against temp git repositories, and fails closed when "git ls-files" or the file list cannot be produced (G4);
 //   - every "npm ci" is "npm ci --ignore-scripts --registry=https://registry.npmjs.org/", every "npm audit" names the
 //     registry too;

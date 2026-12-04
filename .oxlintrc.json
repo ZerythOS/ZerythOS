@@ -311,11 +311,11 @@
           },
           {
             "name": "process",
-            "message": "process is not allowed in src: a named import of getBuiltinModule/binding/dlopen from it bypasses the no-restricted-properties bans (Vera gate 4, N5). Use the global process object."
+            "message": "process is not allowed in src: a named import of getBuiltinModule/binding/dlopen from it bypasses the no-restricted-properties bans (security review gate 4, N5). Use the global process object."
           },
           {
             "name": "node:process",
-            "message": "node:process is not allowed in src: a named import of getBuiltinModule/binding/dlopen from it bypasses the no-restricted-properties bans (Vera gate 4, N5). Use the global process object."
+            "message": "node:process is not allowed in src: a named import of getBuiltinModule/binding/dlopen from it bypasses the no-restricted-properties bans (security review gate 4, N5). Use the global process object."
           }
         ],
         "patterns": [
@@ -346,7 +346,7 @@
           },
           {
             "regex": "(?i)^[\\s\\S]{257}|^(data|blob|https?|file):|[^a-z0-9@._/:-]|^/|^$|//|(^|/)([^/]*[^/.][^/]*|\\.\\.\\.+)/((.*/)?\\.\\.?(/|$)|$)",
-            "message": "Import specifiers must be plain relative or package names matching [a-z0-9@._/:-]: data:, blob:, http(s):, file: URLs, absolute paths and any other character (percent, backslash, whitespace, #imports aliases) can re-export a builtin, be normalised by the WHATWG URL parser into a different path, or hide a path from the zone globs (A-24). An empty specifier, an empty segment, and a \".\" or \"..\" segment after the leading ./ ../ run are rejected too: Node resolves \"pkg/../../x\" through a package without exports to any file in the repository (Vera gate 5 F2)."
+            "message": "Import specifiers must be plain relative or package names matching [a-z0-9@._/:-]: data:, blob:, http(s):, file: URLs, absolute paths and any other character (percent, backslash, whitespace, #imports aliases) can re-export a builtin, be normalised by the WHATWG URL parser into a different path, or hide a path from the zone globs (A-24). An empty specifier, an empty segment, and a \".\" or \"..\" segment after the leading ./ ../ run are rejected too: Node resolves \"pkg/../../x\" through a package without exports to any file in the repository (security review gate 5 F2)."
           }
         ]
       }
@@ -497,11 +497,11 @@
               },
               {
                 "name": "process",
-                "message": "process is not allowed in src: a named import of getBuiltinModule/binding/dlopen from it bypasses the no-restricted-properties bans (Vera gate 4, N5). Use the global process object."
+                "message": "process is not allowed in src: a named import of getBuiltinModule/binding/dlopen from it bypasses the no-restricted-properties bans (security review gate 4, N5). Use the global process object."
               },
               {
                 "name": "node:process",
-                "message": "node:process is not allowed in src: a named import of getBuiltinModule/binding/dlopen from it bypasses the no-restricted-properties bans (Vera gate 4, N5). Use the global process object."
+                "message": "node:process is not allowed in src: a named import of getBuiltinModule/binding/dlopen from it bypasses the no-restricted-properties bans (security review gate 4, N5). Use the global process object."
               }
             ],
             "patterns": [
@@ -532,7 +532,7 @@
               },
               {
                 "regex": "(?i)^[\\s\\S]{257}|^(data|blob|https?|file):|[^a-z0-9@._/:-]|^/|^$|//|(^|/)([^/]*[^/.][^/]*|\\.\\.\\.+)/((.*/)?\\.\\.?(/|$)|$)",
-                "message": "Import specifiers must be plain relative or package names matching [a-z0-9@._/:-]: data:, blob:, http(s):, file: URLs, absolute paths and any other character (percent, backslash, whitespace, #imports aliases) can re-export a builtin, be normalised by the WHATWG URL parser into a different path, or hide a path from the zone globs (A-24). An empty specifier, an empty segment, and a \".\" or \"..\" segment after the leading ./ ../ run are rejected too: Node resolves \"pkg/../../x\" through a package without exports to any file in the repository (Vera gate 5 F2)."
+                "message": "Import specifiers must be plain relative or package names matching [a-z0-9@._/:-]: data:, blob:, http(s):, file: URLs, absolute paths and any other character (percent, backslash, whitespace, #imports aliases) can re-export a builtin, be normalised by the WHATWG URL parser into a different path, or hide a path from the zone globs (A-24). An empty specifier, an empty segment, and a \".\" or \"..\" segment after the leading ./ ../ run are rejected too: Node resolves \"pkg/../../x\" through a package without exports to any file in the repository (security review gate 5 F2)."
               }
             ]
           }
@@ -803,11 +803,11 @@
               },
               {
                 "name": "process",
-                "message": "process is not allowed in src: a named import of getBuiltinModule/binding/dlopen from it bypasses the no-restricted-properties bans (Vera gate 4, N5). Use the global process object."
+                "message": "process is not allowed in src: a named import of getBuiltinModule/binding/dlopen from it bypasses the no-restricted-properties bans (security review gate 4, N5). Use the global process object."
               },
               {
                 "name": "node:process",
-                "message": "node:process is not allowed in src: a named import of getBuiltinModule/binding/dlopen from it bypasses the no-restricted-properties bans (Vera gate 4, N5). Use the global process object."
+                "message": "node:process is not allowed in src: a named import of getBuiltinModule/binding/dlopen from it bypasses the no-restricted-properties bans (security review gate 4, N5). Use the global process object."
               }
             ],
             "patterns": [
@@ -829,7 +829,7 @@
               },
               {
                 "regex": "(?i)^[\\s\\S]{257}|^(data|blob|https?|file):|[^a-z0-9@._/:-]|^/|^$|//|(^|/)([^/]*[^/.][^/]*|\\.\\.\\.+)/((.*/)?\\.\\.?(/|$)|$)",
-                "message": "Import specifiers must be plain relative or package names matching [a-z0-9@._/:-]: data:, blob:, http(s):, file: URLs, absolute paths and any other character (percent, backslash, whitespace, #imports aliases) can re-export a builtin, be normalised by the WHATWG URL parser into a different path, or hide a path from the zone globs (A-24). An empty specifier, an empty segment, and a \".\" or \"..\" segment after the leading ./ ../ run are rejected too: Node resolves \"pkg/../../x\" through a package without exports to any file in the repository (Vera gate 5 F2)."
+                "message": "Import specifiers must be plain relative or package names matching [a-z0-9@._/:-]: data:, blob:, http(s):, file: URLs, absolute paths and any other character (percent, backslash, whitespace, #imports aliases) can re-export a builtin, be normalised by the WHATWG URL parser into a different path, or hide a path from the zone globs (A-24). An empty specifier, an empty segment, and a \".\" or \"..\" segment after the leading ./ ../ run are rejected too: Node resolves \"pkg/../../x\" through a package without exports to any file in the repository (security review gate 5 F2)."
               }
             ]
           }
@@ -1228,7 +1228,7 @@
               },
               {
                 "regex": "(?i)^[\\s\\S]{257}|^(data|blob|https?|file):|[^a-z0-9@._/:-]|^/|^$|//|(^|/)([^/]*[^/.][^/]*|\\.\\.\\.+)/((.*/)?\\.\\.?(/|$)|$)",
-                "message": "Import specifiers must be plain relative or package names matching [a-z0-9@._/:-]: data:, blob:, http(s):, file: URLs, absolute paths and any other character (percent, backslash, whitespace, #imports aliases) can re-export a builtin, be normalised by the WHATWG URL parser into a different path, or hide a path from the zone globs (A-24). An empty specifier, an empty segment, and a \".\" or \"..\" segment after the leading ./ ../ run are rejected too: Node resolves \"pkg/../../x\" through a package without exports to any file in the repository (Vera gate 5 F2)."
+                "message": "Import specifiers must be plain relative or package names matching [a-z0-9@._/:-]: data:, blob:, http(s):, file: URLs, absolute paths and any other character (percent, backslash, whitespace, #imports aliases) can re-export a builtin, be normalised by the WHATWG URL parser into a different path, or hide a path from the zone globs (A-24). An empty specifier, an empty segment, and a \".\" or \"..\" segment after the leading ./ ../ run are rejected too: Node resolves \"pkg/../../x\" through a package without exports to any file in the repository (security review gate 5 F2)."
               }
             ]
           }

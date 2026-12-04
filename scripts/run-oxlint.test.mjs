@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 The ZerythOS contributors
-// Unit tests for scripts/run-oxlint.mjs (Vera gate 5 F4): the git list filter, the oxlint arguments, the summary-line
+// Unit tests for scripts/run-oxlint.mjs (security review gate 5 F4): the git list filter, the oxlint arguments, the summary-line
 // check and the verdict on the oxlint process. arch-lint-selftest runs the whole script on temp git repositories.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

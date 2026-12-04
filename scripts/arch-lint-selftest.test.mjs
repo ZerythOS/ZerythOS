@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 The ZerythOS contributors
-// Tests for scripts/arch-lint-selftest.mjs itself (Vera gate 6 G2). The self-test is part of "npm run lint" and the only
+// Tests for scripts/arch-lint-selftest.mjs itself (security review gate 6 G2). The self-test is part of "npm run lint" and the only
 // guard of several rules (.yarnrc/pnpm part of PM_CONFIG_FILE, the .d. rule, the plugin's inside() and paren checks), so a
 // self-test that nothing tests can be gutted together with the rule it guards.
 //   - the real run pins the summary line (fixtures, rules, check-arch cases, run-oxlint cases) and every per-case "ok" line;

@@ -15,7 +15,7 @@
 //     rejects each planted case under test/arch-lint-fixtures/checks/<case>/ with the expected "file:line" findings, and
 //     passes the clean controls. Cases that need a git index, an ignore file or a lint config (which would act on the
 //     repository itself if committed) are generated in a temp repository.
-//   - scripts/run-oxlint.mjs, run end to end on a temp git repository (Vera gate 5 F4), lints a tracked file under a
+//   - scripts/run-oxlint.mjs, run end to end on a temp git repository (security review gate 5 F4), lints a tracked file under a
 //     gitignored directory, an untracked file, a .mjs under test/, a file next to a nested config that turns the rule off
 //     and vitest.config.ts, skips the fixtures and a file deleted from the work tree, and fails because of them; with no
 //     file under src/ it refuses to run.
@@ -272,7 +272,7 @@ const GENERATED_CASES = [
     ],
   },
   {
-    // F1 (Vera gate 5 repro p9): a committed tarball spec with a forged registry "resolved" in the lockfile. npm ci installs
+    // F1 (security review gate 5 repro p9): a committed tarball spec with a forged registry "resolved" in the lockfile. npm ci installs
     // h.tgz from package.json and never looks at the forged URL, so the spec itself must fail, in both files.
     name: 'forged-lock-tarball',
     git: 'add-force',
@@ -280,7 +280,7 @@ const GENERATED_CASES = [
       'src/ok.ts': 'export const ok = 1;\n',
       'h.tgz': 'not really a tarball\n',
       '1.0.0-i.tgz': 'not really a tarball\n',
-      // "1.0.0-i.tgz" is valid semver, but npm-package-arg reads any spec ending in .tgz as a file (Nova gate 6 adversarial pass).
+      // "1.0.0-i.tgz" is valid semver, but npm-package-arg reads any spec ending in .tgz as a file (security review gate 6 adversarial pass).
       'package.json': '{"name":"g","private":true,"dependencies":{"h":"h.tgz","i":"1.0.0-i.tgz"}}\n',
       'package-lock.json':
         JSON.stringify({
@@ -341,7 +341,7 @@ const GENERATED_CASES = [
     expect: ['.npmrc:1: package-manager config', 'test/pnpm-lock.yaml:1: package-manager config', 'a/npm-shrinkwrap.json:1: package-manager config'],
   },
   {
-    // G1 (Vera gate 6 repro p13): the registry-only package-lock.json passes every lockfile check, and a committed
+    // G1 (security review gate 6 repro p13): the registry-only package-lock.json passes every lockfile check, and a committed
     // npm-shrinkwrap.json, which npm ci reads instead, links "node_modules/h" to the committed directory
     // "https:/registry.npmjs.org/h/-/h-1.0.0.tgz" (a "link" entry whose "resolved" is that registry-looking path). The
     // shrinkwrap itself must fail, and nothing else in the repository does.

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 The ZerythOS contributors
-// Runs oxlint on an explicit file list (Vera gate 4, N1). A directory scan is not used: oxlint 1.96.0 skips files under
+// Runs oxlint on an explicit file list (security review gate 4, N1). A directory scan is not used: oxlint 1.96.0 skips files under
 // gitignored directories (even when they are tracked with git add -f), directories with a nested .gitignore or
 // .eslintignore, and applies nested .oxlintrc.json/.jsonc/oxlint.config.ts files, so a directory scan can be told to lint
 // nothing. Here:

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 The ZerythOS contributors
-// oxlint JS plugin "zeryth": AST import check for src/ (Vera gate 3, fixes 1 and 3; decision a7fb891e).
+// oxlint JS plugin "zeryth": AST import check for src/ (security review gate 3, fixes 1 and 3; decision a7fb891e).
 //
 // no-restricted-imports only sees string-literal specifiers in the spots it knows about. This rule looks at every
 // module specifier in the AST instead, and fails closed:
@@ -18,7 +18,7 @@
 //     anything outside [a-z0-9@._/:-], a leading "/", an empty specifier, and a ".", ".." or empty path segment after the
 //     leading run of "./" and "../" segments). It is repeated here so a relative specifier is never resolved in its
 //     un-normalised form: the WHATWG URL parser strips tabs/newlines and turns "\" into "/" before resolving. The
-//     dot-segment part closes Vera gate 5 F2: Node resolves "pkg/../../x" through a package without "exports" to the
+//     dot-segment part closes security review gate 5 F2: Node resolves "pkg/../../x" through a package without "exports" to the
 //     repository root, so a bare specifier must not carry "..", "." or "//" either. scripts/oxlint-zeryth-arch.test.mjs
 //     asserts that every "regex" entry in .oxlintrc.json is exactly "(?i)" + DENY_SPECIFIER_SOURCE.
 //   - Self-name imports ("zerythos", "zerythos/x") are rejected: package.json "exports" self-reference aliases a bare
@@ -107,7 +107,7 @@ const rule = {
         report(source ?? node, 'module specifier must be a plain string literal (no template literal, identifier or expression)');
         return;
       }
-      // Offsets and raw text must agree (Vera gate 4 hardening). The paren check below and every report position rely on
+      // Offsets and raw text must agree (security review gate 4 hardening). The paren check below and every report position rely on
       // source.start/end matching sourceCode.text; the JS-plugin API is alpha, so a drift fails closed here.
       if (typeof source.raw !== 'string' || text.slice(source.start, source.end) !== source.raw) {
         report(node, 'specifier offsets do not match the source text (oxlint AST drift?): refusing to check this import');
