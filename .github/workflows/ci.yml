@@ -25,7 +25,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '22'
+          node-version: '26.14.0'
           package-manager-cache: false
       - name: SPDX headers
         run: node scripts/check-spdx.mjs
@@ -33,6 +33,11 @@ jobs:
         env:
           ZERYTH_LINT_DENY: ${{ vars.ZERYTH_LINT_DENY }}
         run: node scripts/lint-personal.mjs
+      - run: npm ci --ignore-scripts
+      - name: Typecheck
+        run: npm run typecheck
+      - name: oxlint (type-aware)
+        run: npm run oxlint
 
   unit:
     runs-on: ubuntu-24.04
@@ -45,7 +50,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '22'
+          node-version: '26.14.0'
           package-manager-cache: false
       - run: npm test
 
@@ -60,7 +65,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '22'
+          node-version: '26.14.0'
           package-manager-cache: false
       - run: npm ci --ignore-scripts
       - run: node scripts/licence-gate.mjs
@@ -76,7 +81,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '22'
+          node-version: '26.14.0'
           package-manager-cache: false
       - run: npm audit --omit=dev --audit-level=high
 
@@ -123,7 +128,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '22'
+          node-version: '26.14.0'
           package-manager-cache: false
       - name: Signed-off-by on every non-merge commit
         env:
