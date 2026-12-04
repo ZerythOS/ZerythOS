@@ -185,6 +185,11 @@ export function parseConfigText(text: string): ConfigParse {
       logLevel: 'error',
       lineCounter,
     });
+    // A %YAML directive can switch the document to another version (1.1 has different scalar rules,
+    // e.g. yes/no/on/off as booleans). Only 1.2 is accepted; no directive means 1.2 (option above).
+    if (doc.directives.yaml.explicit === true && doc.directives.yaml.version !== '1.2') {
+      return { ok: false, issues: [yamlIssue('only YAML 1.2 is accepted')] };
+    }
     const problem = doc.errors[0] ?? doc.warnings[0];
     if (problem !== undefined) return { ok: false, issues: [yamlProblem(problem, doc.errors.length === 0)] };
     const treeIssue = checkTree(doc.contents, lineCounter);
