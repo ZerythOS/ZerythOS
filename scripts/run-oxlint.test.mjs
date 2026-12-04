@@ -44,11 +44,13 @@ test('buildFileList refuses an empty list or one without src/ or without vitest.
   assert.match(buildFileList(z('srcx/a.ts', 'vitest.config.ts'), all).error ?? '', /no files under src\//);
 });
 
-test('oxlintArgs pins the root config, disables nested configs and passes the files last', () => {
+test('oxlintArgs pins the root config, disables nested configs, forces the default format and passes the files last', () => {
   assert.deepEqual(oxlintArgs(['src/a.ts', 'vitest.config.ts']), [
     '-c',
     '.oxlintrc.json',
     '--disable-nested-config',
+    '-f',
+    'default',
     '--type-aware',
     '--deny-warnings',
     'src/a.ts',

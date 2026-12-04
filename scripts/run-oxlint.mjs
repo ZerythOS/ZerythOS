@@ -6,7 +6,9 @@
 // nothing. Here:
 //   - the file list comes from git (tracked plus untracked-not-ignored) for src/, test/ and vitest.config.ts, minus the
 //     self-test fixtures, which arch-lint-selftest lints on purpose;
-//   - oxlint gets the root config with -c and --disable-nested-config;
+//   - oxlint gets the root config with -c and --disable-nested-config, and an explicit -f default: without a format oxlint
+//     1.96.0 switches to GitHub annotations (::error file=...) when GITHUB_ACTIONS is set, which hides the diagnostics
+//     from every parser here (a CI-only failure);
 //   - the run fails unless oxlint reports that it linted exactly as many files as it was given, so a file oxlint drops
 //     for any reason (an ignore file, a pattern, a future default) fails the lint instead of passing it.
 // scripts/check-arch.mjs separately fails on ignored files under src/, nested lint configs and ignore files.
@@ -39,7 +41,7 @@ export function buildFileList(listed, exists) {
 }
 
 export function oxlintArgs(files) {
-  return ['-c', '.oxlintrc.json', '--disable-nested-config', '--type-aware', '--deny-warnings', ...files];
+  return ['-c', '.oxlintrc.json', '--disable-nested-config', '-f', 'default', '--type-aware', '--deny-warnings', ...files];
 }
 
 // oxlint's summary "Finished in <t> on <N> files ..." must name exactly `expected` files. ANSI colour codes are stripped

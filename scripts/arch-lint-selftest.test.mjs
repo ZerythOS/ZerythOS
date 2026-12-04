@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SUMMARY =
-  'arch-lint-selftest: ok (oxlint exit 1 as required; 45 fixtures, 10 rules each fired; 32 check-arch cases; 3 run-oxlint cases)';
+  'arch-lint-selftest: ok (oxlint exit 1 as required; 45 fixtures, 10 rules each fired; 32 check-arch cases; 4 run-oxlint cases)';
 
 // The per-case "ok" lines of a clean run (text after the "  ok    " prefix), in print order. A new fixture or case changes
 // the summary and these lists on purpose: update them together with the count above.
@@ -107,6 +107,7 @@ const CHECK_LINES = [
 
 const RUN_LINES = [
   'run    lints-the-git-list',
+  'run    lints-the-git-list-under-github-actions',
   'run    clean-list-passes',
   'run    refuses-without-src',
 ];
@@ -195,7 +196,7 @@ test('a clean run exits 0 and pins the summary counts and every per-case ok line
   assert.deepEqual(ok.filter((l) => !/^(check|run) /.test(l)), FIXTURE_LINES);
   assert.deepEqual(ok.filter((l) => l.startsWith('check ')), CHECK_LINES);
   assert.deepEqual(ok.filter((l) => l.startsWith('run ')), RUN_LINES);
-  assert.equal(ok.length, 45 + 32 + 3);
+  assert.equal(ok.length, 45 + 32 + 4);
 });
 
 // name, setup(dir) -> extra args, expected FAIL substrings (all must appear on stderr), exit status 1 unless said otherwise.
@@ -331,6 +332,11 @@ const NEGATIVE = [
     'a run-oxlint that stops linting .mjs fails (diagnostic check)',
     (d) => (edit(d, 'scripts/run-oxlint.mjs', 'const LINTABLE = /\\.(?:[cm]?[jt]sx?)$/;', 'const LINTABLE = /\\.(?:c?[jt]sx?)$/;'), []),
     ['run-oxlint case lints-the-git-list', 'no diagnostic for test/t.mjs'],
+  ],
+  [
+    'a run-oxlint that leaves the output format to oxlint fails under GITHUB_ACTIONS (annotation format hides the diagnostics)',
+    (d) => (edit(d, 'scripts/run-oxlint.mjs', "'--disable-nested-config', '-f', 'default', ", "'--disable-nested-config', "), []),
+    ['run-oxlint case lints-the-git-list-under-github-actions', 'no diagnostic for test/t.mjs'],
   ],
   [
     'a run-oxlint that lints the fixtures fails (skip check)',

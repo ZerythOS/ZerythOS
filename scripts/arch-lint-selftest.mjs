@@ -675,6 +675,14 @@ const RUN_OXLINT_CASES = [
     fail: 'run-oxlint: FAIL no files under src/',
   },
 ];
+// Same repository as lints-the-git-list, run the way GitHub Actions runs it: oxlint picks the GitHub annotation format from
+// GITHUB_ACTIONS unless run-oxlint forces one, and the diagnostics then stop matching the "[file:" lines checked below.
+RUN_OXLINT_CASES.splice(1, 0, {
+  ...RUN_OXLINT_CASES[0],
+  name: 'lints-the-git-list-under-github-actions',
+  env: { GITHUB_ACTIONS: 'true', CI: 'true' },
+});
+const withoutCiVars = (env) => Object.fromEntries(Object.entries(env).filter(([k]) => k !== 'GITHUB_ACTIONS' && k !== 'CI'));
 const stripAnsi = (t) => t.replace(/\u001b\[[0-9;]*m/g, '');
 for (const c of RUN_OXLINT_CASES) {
   const dir = mkdtempSync(join(tmpdir(), 'run-oxlint-case-'));
@@ -694,7 +702,12 @@ for (const c of RUN_OXLINT_CASES) {
     }
     for (const r of c.remove ?? []) rmSync(join(dir, r));
     put(c.untracked ?? {});
-    const r = spawnSync(process.execPath, [join(root, 'scripts/run-oxlint.mjs'), '--root', dir], { cwd: root, encoding: 'utf8' });
+    const r = spawnSync(process.execPath, [join(root, 'scripts/run-oxlint.mjs'), '--root', dir], {
+      cwd: root,
+      encoding: 'utf8',
+      // Deterministic whatever runs the self-test: CI variables only where the case sets them.
+      env: { ...withoutCiVars(process.env), ...(c.env ?? {}) },
+    });
     const out = stripAnsi((r.stdout ?? '') + (r.stderr ?? ''));
     const why = [];
     if (r.status !== c.exit) why.push('exit ' + String(r.status) + ' (want ' + String(c.exit) + ')');
