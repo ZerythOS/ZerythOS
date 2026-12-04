@@ -11,15 +11,20 @@
   "scripts": {
     "lint": "node scripts/check-spdx.mjs && node scripts/lint-personal.mjs && npm run oxlint",
     "typecheck": "tsc --noEmit",
-    "oxlint": "oxlint --type-aware --deny-warnings src",
-    "test": "node --test \"scripts/*.test.mjs\"",
+    "oxlint": "oxlint --type-aware --deny-warnings src test vitest.config.ts",
+    "test": "npm run test:unit && npm run test:scripts",
     "licence-gate": "node scripts/licence-gate.mjs",
-    "check": "npm run lint && npm test && npm run licence-gate"
+    "check": "npm run lint && npm test && npm run licence-gate",
+    "test:unit": "vitest run",
+    "test:scripts": "node --test \"scripts/*.test.mjs\""
   },
   "devDependencies": {
+    "@types/node": "26.6.11",
     "esbuild": "0.28.2",
+    "fast-check": "4.11.0",
     "oxlint": "1.96.0",
     "oxlint-tsgolint": "7.0.2009",
-    "typescript": "7.0.2"
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
   }
 }
