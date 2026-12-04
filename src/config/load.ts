@@ -89,6 +89,24 @@ function clip(s: string): string {
   return s.length > MAX_MESSAGE ? s.slice(0, MAX_MESSAGE) + '...' : s;
 }
 
+/**
+ * A key name that looks like a credential someone pasted in the wrong place (as a key instead of a
+ * value): a known vendor prefix, or a long run of token characters mixing letters and digits.
+ */
+function looksSecret(name: string): boolean {
+  if (/^(sk-|pk-|rk-|ghp_|gho_|ghu_|ghs_|github_pat_|glpat-|xox[abprs]-|AKIA|ASIA|AIza|eyJ|npm_|hf_)/.test(name)) return true;
+  return name.length >= 20 && /^[A-Za-z0-9_+/=.-]+$/.test(name) && /[A-Za-z]/.test(name) && /\d/.test(name);
+}
+
+/** zod names every unknown key in its message; a key that looks like a secret is not echoed back. */
+function issueMessage(i: { readonly code: string; readonly message: string; readonly keys?: readonly string[] }): string {
+  if (i.code === 'unrecognized_keys' && i.keys !== undefined) {
+    const names = i.keys.map((k) => (looksSecret(k) ? '[redacted]' : JSON.stringify(k.length > 64 ? k.slice(0, 64) + '...' : k)));
+    return 'Unrecognized key' + (names.length === 1 ? ': ' : 's: ') + names.join(', ');
+  }
+  return i.message;
+}
+
 function formatPath(path: ReadonlyArray<PropertyKey>): string {
   let out = '';
   for (const p of path) {
@@ -210,7 +228,7 @@ export function parseConfigText(text: string): ConfigParse {
     issues: parsed.error.issues.slice(0, MAX_ISSUES).map((i) => ({
       path: formatPath(i.path),
       code: i.code,
-      message: clip(i.message),
+      message: clip(issueMessage(i)),
     })),
   };
 }
