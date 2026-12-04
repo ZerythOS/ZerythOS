@@ -51,7 +51,9 @@ export const nodeConfigFs: ConfigFs = {
   readRegularFile(path, maxBytes) {
     let fd: number;
     try {
-      fd = openSync(path, constants.O_RDONLY);
+      // O_NONBLOCK: opening a FIFO read-only would otherwise block until a writer shows up, and
+      // never return. O_NOCTTY: a terminal device must not become the controlling terminal.
+      fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOCTTY);
     } catch (e) {
       const code = errno(e);
       if (code === 'ENOENT' || code === 'ENOTDIR') return { kind: 'missing' };
