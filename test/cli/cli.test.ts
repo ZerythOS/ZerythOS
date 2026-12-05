@@ -2,12 +2,16 @@
 // SPDX-FileCopyrightText: 2026 The ZerythOS contributors
 // Unit tests for the zeryth command line (src/cli). The built, packed and installed binary is tested end to end in
 // test/e2e/boot.e2e.ts.
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import fc from 'fast-check';
+import { describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
+import type { ConfigFs } from '../../src/config/index.ts';
+import { nodeConfigFs } from '../../src/config/index.ts';
 import { InlinedPackagesSchema, RESERVED_NOTICES, type VersionInfo, parseInlinedList, printable, sourceUrl, versionText } from '../../src/cli/notices.ts';
-import { type CliContext, EXIT_FAIL, EXIT_OK, EXIT_USAGE, USAGE, asciiJson, runCli } from '../../src/cli/run.ts';
+import { COMMANDS, type CliContext, EXIT_FAIL, EXIT_OK, EXIT_USAGE, USAGE, asciiJson, runCli } from '../../src/cli/run.ts';
 import { VERSION } from '../../src/version.ts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -27,7 +31,15 @@ function ctx(argv: readonly string[], over: Partial<CliContext> = {}): { ctx: Cl
     err,
     ctx: {
       argv,
-      env: { HOME: process.env['HOME'], XDG_CONFIG_HOME: process.env['XDG_CONFIG_HOME'] },
+      env: {
+        HOME: process.env['HOME'],
+        XDG_CONFIG_HOME: process.env['XDG_CONFIG_HOME'],
+        XDG_DATA_HOME: process.env['XDG_DATA_HOME'],
+        XDG_RUNTIME_DIR: process.env['XDG_RUNTIME_DIR'],
+      },
+      presentNames: [],
+      umask: { inherited: 0o022, current: 0o077 },
+      uid: process.getuid?.() ?? -1,
       io: { out: (t) => out.push(t), err: (t) => err.push(t) },
       version: INFO,
       isFile: () => true,
@@ -165,6 +177,12 @@ describe('runCli', () => {
       version: '1.2.3',
       source: 'defaults',
       root: join(process.env['XDG_CONFIG_HOME'] ?? '', 'zeryth'),
+      dataRoot: join(process.env['XDG_DATA_HOME'] ?? '', 'zeryth'),
+      runtimeRoot: join(process.env['XDG_RUNTIME_DIR'] ?? '', 'zeryth'),
+      runtimeSource: 'xdg',
+      umask: '0077',
+      umaskInherited: '0022',
+      markers: [],
       providers: [],
     });
   });
@@ -193,7 +211,8 @@ describe('runCli', () => {
     const t = ctx(['config', 'check'], { env: {} });
     expect(runCli(t.ctx)).toBe(EXIT_FAIL);
     const got: unknown = JSON.parse(t.out.join(''));
-    expect(got).toMatchObject({ ok: false, issues: [{ code: 'root' }] });
+    // The config root keeps the loader's `root` code; the data root is reported too (the runtime root has no base then).
+    expect(got).toMatchObject({ ok: false, issues: [{ path: '', code: 'root' }, { path: 'roots.data', code: 'root-invalid' }] });
   });
 
   it('asciiJson escapes every character outside printable ASCII and stays valid JSON', () => {
@@ -202,5 +221,123 @@ describe('runCli', () => {
     expect(text).toMatch(/^[\x20-\x7e]*$/);
     const back: unknown = JSON.parse(text);
     expect(back).toEqual(value);
+  });
+});
+
+/** A ConfigFs that counts what it is asked to read (T-3): a refused startup must not open the config file at all. */
+function spyFs(): { fs: ConfigFs; reads: string[] } {
+  const reads: string[] = [];
+  return {
+    reads,
+    fs: {
+      readRegularFile(path, max) {
+        reads.push(path);
+        return nodeConfigFs.readRegularFile(path, max);
+      },
+    },
+  };
+}
+
+const REFUSED_ENV = ['NODE_TLS_REJECT_UNAUTHORIZED', 'NODE_USE_ENV_PROXY'];
+
+describe('startup checks in runCli (T-3, T-6)', () => {
+  it('T-3: a refused environment stops before the config file is opened, even when it is invalid', () => {
+    configFile('this: [is not valid');
+    for (const name of REFUSED_ENV) {
+      const spy = spyFs();
+      const t = ctx(['config', 'check'], { presentNames: ['PATH', name], configFs: spy.fs });
+      expect(runCli(t.ctx), name).toBe(EXIT_FAIL);
+      expect(spy.reads, name).toEqual([]);
+      const got: unknown = JSON.parse(t.out.join(''));
+      expect(got).toMatchObject({ ok: false, command: 'config check', issues: [{ path: 'env.' + name, code: 'env-refused' }] });
+    }
+  });
+
+  it('T-3: a group-writable config root stops before the config file is opened', () => {
+    configFile('this: [is not valid');
+    chmodSync(join(process.env['XDG_CONFIG_HOME'] ?? '/nonexistent', 'zeryth'), 0o770);
+    const spy = spyFs();
+    const t = ctx(['config', 'check'], { configFs: spy.fs });
+    expect(runCli(t.ctx)).toBe(EXIT_FAIL);
+    expect(spy.reads).toEqual([]);
+    const got: unknown = JSON.parse(t.out.join(''));
+    expect(got).toMatchObject({ ok: false, issues: [{ path: 'roots.config', code: 'root-writable' }] });
+  });
+
+  it('T-3: with no refusal the config file is opened exactly once', () => {
+    const spy = spyFs();
+    const t = ctx(['config', 'check'], { configFs: spy.fs });
+    expect(runCli(t.ctx)).toBe(EXIT_OK);
+    expect(spy.reads).toHaveLength(1);
+  });
+
+  it('T-6: every command in the table refuses with NODE_TLS_REJECT_UNAUTHORIZED set, and its handler is never called', () => {
+    expect(COMMANDS.length).toBeGreaterThan(0);
+    for (const command of COMMANDS) {
+      const handler = vi.spyOn(command, 'run');
+      const spy = spyFs();
+      const t = ctx(command.words, { presentNames: ['NODE_TLS_REJECT_UNAUTHORIZED'], configFs: spy.fs });
+      expect(runCli(t.ctx), command.words.join(' ')).toBe(EXIT_FAIL);
+      expect(handler).not.toHaveBeenCalled();
+      expect(spy.reads).toEqual([]);
+      handler.mockRestore();
+    }
+  });
+
+  it('T-6: the exempt shapes are exactly --version, -V, --help and -h as the only argument, and the usage error', () => {
+    for (const argv of [['--version'], ['-V'], ['--help'], ['-h']]) {
+      const t = ctx(argv, { presentNames: REFUSED_ENV, rootFs: { stat: () => ({ kind: 'error', code: 'EACCES' }) } });
+      expect(runCli(t.ctx), argv.join(' ')).toBe(EXIT_OK);
+    }
+    for (const argv of [[], ['--versions'], ['--version', 'x'], ['config'], ['config', 'check', 'x']]) {
+      const t = ctx(argv, { presentNames: REFUSED_ENV });
+      expect(runCli(t.ctx), argv.join(' ')).toBe(EXIT_USAGE);
+    }
+  });
+
+  it('T-6 (property): for any argv, with a refused env and a failing root check, only the four exempt shapes succeed, everything else is env-refused or a usage error, and no config is read', () => {
+    const EXEMPT = new Set(['--version', '-V', '--help', '-h']);
+    // Real words and combos first (a bare random string would never reach 'doctor'): a direct `if` branch for a new
+    // command in runCli is only caught if the generator can produce its argv.
+    const words = ['config', 'check', '--version', '-V', '--help', '-h', 'doctor', 'chat', 'run', 'init', 'login', 'version', 'help', '--', '-', 'CONFIG'];
+    const known = fc.constantFrom(...words);
+    const word = fc.oneof({ weight: 4, arbitrary: known }, { weight: 1, arbitrary: fc.string({ maxLength: 12 }) });
+    const argv = fc.oneof(
+      fc.array(word, { maxLength: 4 }),
+      known.map((w) => [w]),
+      fc.tuple(fc.constantFrom('config', 'doctor', 'chat'), fc.constantFrom('check', 'doctor', '--help', '-V')).map(([a, b]) => [a, b]),
+      fc.tuple(fc.constantFrom('--version', '-V', '--help', '-h'), word).map(([a, b]) => [a, b]),
+    );
+    fc.assert(
+      fc.property(argv, (given) => {
+        const spy = spyFs();
+        const t = ctx(given, { presentNames: REFUSED_ENV, configFs: spy.fs, rootFs: { stat: () => ({ kind: 'error', code: 'EACCES' }) } });
+        const code = runCli(t.ctx);
+        const exempt = given.length === 1 && EXEMPT.has(given[0] ?? '');
+        if (exempt) {
+          expect(code).toBe(EXIT_OK);
+        } else if (code !== EXIT_USAGE) {
+          expect(code).toBe(EXIT_FAIL);
+          expect(t.out.join('') + t.err.join('')).toContain('env-refused');
+        }
+        expect(spy.reads).toEqual([]);
+      }),
+      { numRuns: 500 },
+    );
+  });
+
+  it('config check prints the markers of the environment, in the table order, and the ca-file marker without the path', () => {
+    configFile('net:\n  caFile: /etc/ssl/canary-ca.pem\n');
+    chmodSync(join(process.env['XDG_CONFIG_HOME'] ?? '/nonexistent', 'zeryth'), 0o700);
+    const t = ctx(['config', 'check'], { presentNames: ['https_proxy', 'HTTPS_PROXY', 'SSL_CERT_FILE', 'ZZ\u001b[31m'] });
+    expect(runCli(t.ctx)).toBe(EXIT_OK);
+    const out = t.out.join('');
+    expect(out).not.toContain('canary-ca');
+    const got = z.object({ markers: z.array(z.object({ id: z.string(), level: z.string(), message: z.string() })) }).parse(JSON.parse(out));
+    expect(got.markers.map((m) => m.id)).toEqual(['env-ignored', 'env-ignored', 'ca-file']);
+    expect(got.markers[0]?.message.startsWith('SSL_CERT_FILE ')).toBe(true);
+    expect(got.markers[1]?.message.startsWith('HTTPS_PROXY ')).toBe(true);
+    expect(got.markers.every((m) => m.level === 'red')).toBe(true);
+    expect(out).not.toContain('https_proxy');
   });
 });
