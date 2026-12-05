@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 The ZerythOS contributors
-// The `zeryth` command line (P0): --version with the notices, --help, and `config check`. No module-level state, no
+// The `zeryth` command line: --version with the notices, --help, and `config check`. No module-level state, no
 // process access: main.ts passes argv, the environment, output sinks and a file-existence probe, and gets an exit code.
 // Nothing here opens a network connection (there is no src/net/ yet; I1).
-import { type ConfigEnv, loadConfig } from '../config/index.ts';
+//
+// Startup (P1-01): --version, --help and the usage error print fixed text and touch nothing. Every other command is
+// run only through runCommand(), which needs the StartupOk of the environment and root checks (startup.ts), so a
+// command added to COMMANDS cannot skip them.
+import { type ConfigEnv, type ConfigFs, type ConfigIssue, loadConfig } from '../config/index.ts';
 import { type VersionInfo, printable, versionText } from './notices.ts';
+import { type Marker, type RootFs, StartupOk, nodeRootFs } from './startup.ts';
 
 export interface CliIo {
   out(text: string): void;
@@ -17,6 +22,15 @@ export interface CliContext {
   readonly io: CliIo;
   readonly version: VersionInfo;
   readonly isFile: (path: string) => boolean;
+  /** Names (never values) of the variables in the process environment. */
+  readonly presentNames: readonly string[];
+  /** The umask before zeryth set its own (`inherited`) and the one in force now (`current`). */
+  readonly umask: { readonly inherited: number; readonly current: number };
+  /** The current user id, to check who owns the roots. */
+  readonly uid: number;
+  /** File access for the root checks and for the config file. Default: node:fs. Tests inject spies. */
+  readonly rootFs?: RootFs;
+  readonly configFs?: ConfigFs;
 }
 
 export const EXIT_OK = 0;
@@ -49,26 +63,86 @@ function version(ctx: CliContext): number {
   return missing.length === 0 ? EXIT_OK : EXIT_FAIL;
 }
 
-function configCheck(ctx: CliContext): number {
-  const r = loadConfig({ env: ctx.env });
+/** 0o77 -> "0077". */
+function maskText(mask: number): string {
+  return '0' + (mask & 0o777).toString(8).padStart(3, '0');
+}
+
+const CA_FILE_MARKER: Marker = { id: 'ca-file', level: 'red', message: 'net.caFile is set: that CA file is trusted in addition to the bundled roots (path not shown)' };
+
+function configCheck(ctx: CliContext, started: StartupOk): number {
+  const r = loadConfig(ctx.configFs === undefined ? { env: ctx.env } : { env: ctx.env, fs: ctx.configFs });
   if (!r.ok) {
     ctx.io.out(asciiJson({ ok: false, command: 'config check', issues: r.issues }) + '\n');
     return EXIT_FAIL;
   }
   const providers = r.config.providers.map((p) => ({ id: p.id, kind: p.kind, baseURL: p.baseURL }));
-  ctx.io.out(asciiJson({ ok: true, command: 'config check', version: ctx.version.version, source: r.source, root: r.root, providers }) + '\n');
+  const markers = r.config.net.caFile === undefined ? started.markers : [...started.markers, CA_FILE_MARKER];
+  ctx.io.out(
+    asciiJson({
+      ok: true,
+      command: 'config check',
+      version: ctx.version.version,
+      source: r.source,
+      root: r.root,
+      dataRoot: started.dataRoot,
+      runtimeRoot: started.runtimeRoot,
+      runtimeSource: started.runtimeSource,
+      umask: maskText(ctx.umask.current),
+      umaskInherited: maskText(ctx.umask.inherited),
+      markers,
+      providers,
+    }) + '\n',
+  );
   return EXIT_OK;
+}
+
+/** A command that needs the startup checks. Its handler can only be reached through runCommand(). */
+export interface Command {
+  /** The whole argv, e.g. ['config', 'check']. */
+  readonly words: readonly string[];
+  readonly run: (ctx: CliContext, started: StartupOk) => number;
+  /** How a refusal is reported for this command. */
+  readonly refuse: (ctx: CliContext, issues: readonly ConfigIssue[]) => number;
+}
+
+/** The default refusal report: one stderr line per issue. */
+export function refuseOnStderr(ctx: CliContext, issues: readonly ConfigIssue[]): number {
+  for (const i of issues) ctx.io.err('zeryth: refusing to start: ' + printable(i.code, 64) + ': ' + printable(i.message, 300) + '\n');
+  return EXIT_FAIL;
+}
+
+function refuseAsJson(command: string): Command['refuse'] {
+  return (ctx, issues) => {
+    ctx.io.out(asciiJson({ ok: false, command, issues }) + '\n');
+    return EXIT_FAIL;
+  };
+}
+
+export const COMMANDS: readonly Command[] = [{ words: ['config', 'check'], run: configCheck, refuse: refuseAsJson('config check') }];
+
+function sameWords(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((w, i) => w === b[i]);
+}
+
+/** Startup, then the command: the one way a handler is called. */
+function runCommand(ctx: CliContext, command: Command): number {
+  const started = StartupOk.check({ env: ctx.env, presentNames: ctx.presentNames, fs: ctx.rootFs ?? nodeRootFs, uid: ctx.uid });
+  if (!started.ok) return command.refuse(ctx, started.issues);
+  return command.run(ctx, started.value);
 }
 
 export function runCli(ctx: CliContext): number {
   const args = ctx.argv;
-  const [first, second] = args;
+  const [first] = args;
+  // The exempt shapes (Q2): exactly one argument, one of these four. They print fixed text and read no root.
   if (args.length === 1 && (first === '--version' || first === '-V')) return version(ctx);
   if (args.length === 1 && (first === '--help' || first === '-h')) {
     ctx.io.out(USAGE);
     return EXIT_OK;
   }
-  if (args.length === 2 && first === 'config' && second === 'check') return configCheck(ctx);
+  const command = COMMANDS.find((c) => sameWords(c.words, args));
+  if (command !== undefined) return runCommand(ctx, command);
   if (args.length === 0) ctx.io.err('zeryth: no command given\n\n' + USAGE);
   else ctx.io.err('zeryth: unknown command or option: ' + printable(args.join(' '), 200) + '\n\n' + USAGE);
   return EXIT_USAGE;

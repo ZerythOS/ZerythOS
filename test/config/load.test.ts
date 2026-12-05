@@ -6,12 +6,16 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   ConfigSchema,
+  CONFIG_ISSUE_CODES,
+  CONFIG_ISSUE_MESSAGES,
   MAX_CONFIG_BYTES,
   loadConfig,
+  namedIssueCode,
   nodeConfigFs,
   parseConfigText,
   resolveConfigRoot,
   type ConfigFs,
+  type ConfigIssueCode,
 } from '../../src/config/index.ts';
 import { VALID_YAML, load, testRoot, writeConfig } from './helpers.ts';
 
@@ -305,5 +309,82 @@ describe('A-13: only the config root is read', () => {
     const cwd = plantDecoys();
     const r = inCwd(cwd, () => load());
     expect(r.ok && r.config.providers).toEqual([]);
+  });
+});
+
+// B-2: a refine reports `custom` in zod. The named code must reach the OUTPUT of the loader, so these go through
+// parseConfigText (where the mapping lives), not ConfigSchema.safeParse. Every config below is otherwise valid:
+// an object refine does not run when a sibling field already failed.
+describe('named issue codes', () => {
+  const PROVIDER = '  - id: p\n    kind: openai-chat\n    baseURL: https://example.com/v1\n';
+  const CANARY = 'canary-value-7f3a';
+
+  function only(text: string): { path: string; code: string; message: string } {
+    const r = parseConfigText(text);
+    if (r.ok) throw new Error('expected the config to be rejected');
+    expect(r.issues).toHaveLength(1);
+    const first = r.issues[0];
+    if (first === undefined) throw new Error('no issue');
+    expect(JSON.stringify(r)).not.toContain(CANARY);
+    return first;
+  }
+
+  const CASES: ReadonlyArray<readonly [ConfigIssueCode, string, string, string]> = [
+    ['unknown-provider', 'providers:\n' + PROVIDER + 'calls:\n  turn: {provider: ' + CANARY + ', model: m, maxOutputTokens: 100, contextTokens: 2000}\n', 'calls.turn.provider', ''],
+    ['unsupported', 'workspace:\n  roots: [/' + CANARY + ']\n', 'workspace.roots', ''],
+    ['pin-output-exceeds-context', 'providers:\n' + PROVIDER + 'calls:\n  title: {provider: p, model: ' + CANARY + ', maxOutputTokens: 5000, contextTokens: 5000}\n', 'calls.title.maxOutputTokens', ''],
+    [
+      'tiers-not-ascending',
+      'providers:\n' + PROVIDER + '    prices:\n      - {model: ' + CANARY + ', input: 1, output: 2, source: "https://example.com/p", asOf: 2026-12-01, tiers: [{aboveInputTokens: 500, input: 1, output: 2}, {aboveInputTokens: 500, input: 1, output: 2}]}\n',
+      'providers[0].prices[0].tiers[1].aboveInputTokens',
+      '',
+    ],
+    [
+      'tier-missing-field',
+      'providers:\n' + PROVIDER + '    prices:\n      - {model: ' + CANARY + ', input: 1, output: 2, cacheRead: 0.1, source: "https://example.com/p", asOf: 2026-12-01, tiers: [{aboveInputTokens: 500, input: 1, output: 2}]}\n',
+      'providers[0].prices[0].tiers[0].cacheRead',
+      '',
+    ],
+  ];
+
+  it.each(CASES)('%s reaches the output with its exact code, path and fixed message', (code, text, path) => {
+    const issue = only(text);
+    expect(issue.code).toBe(code);
+    expect(issue.path).toBe(path);
+    expect(issue.message).toBe(CONFIG_ISSUE_MESSAGES[code]);
+  });
+
+  it('every code of CONFIG_ISSUE_CODES is covered by a case above, and has a message', () => {
+    expect(CASES.map((c) => c[0]).sort((a, b) => a.localeCompare(b))).toEqual([...CONFIG_ISSUE_CODES].sort((a, b) => a.localeCompare(b)));
+    for (const code of CONFIG_ISSUE_CODES) expect(CONFIG_ISSUE_MESSAGES[code].length).toBeGreaterThan(0);
+  });
+
+  it('unnamed customs stay custom: a URL problem, a duplicate id, a calendar date', () => {
+    expect(only('providers:\n  - id: p\n    kind: openai-chat\n    baseURL: http://203.0.113.9/v1\n')).toMatchObject({ code: 'custom', path: 'providers[0].baseURL' });
+    const dup = parseConfigText('providers:\n' + PROVIDER + PROVIDER);
+    expect(!dup.ok && dup.issues.map((i) => i.code)).toEqual(['custom']);
+    const date = only('providers:\n' + PROVIDER + '    prices:\n      - {model: m, input: 1, output: 2, source: "https://example.com/p", asOf: 2026-02-30}\n');
+    expect(date).toMatchObject({ code: 'custom', message: 'not a real calendar date' });
+  });
+
+  it('a zod-native code stays as it is (too_big)', () => {
+    const r = parseConfigText('providers:\n  - id: ' + 'a'.repeat(65) + '\n    kind: openai-chat\n    baseURL: https://example.com/v1\n');
+    expect(!r.ok && r.issues.map((i) => i.code)).toContain('too_big');
+  });
+
+  it('a custom issue naming a code outside the closed set stays custom (no invented output codes)', () => {
+    expect(namedIssueCode({ code: 'custom', params: { code: 'evil' } })).toBeUndefined();
+    expect(namedIssueCode({ code: 'custom', params: { code: 'tier-missing-field' } })).toBe('tier-missing-field');
+    // Only a `custom` issue can carry one: a zod-native code with the same params is not mapped.
+    expect(namedIssueCode({ code: 'too_big', params: { code: 'unsupported' } })).toBeUndefined();
+    for (const params of [undefined, null, 'unsupported', 7, {}, { code: 7 }, { code: ['unsupported'] }]) {
+      expect(namedIssueCode({ code: 'custom', params }), JSON.stringify(params)).toBeUndefined();
+    }
+  });
+
+  it('the A-13 defaults check holds on the new default object', () => {
+    const r = parseConfigText('');
+    expect(r.ok && r.config).toEqual(ConfigSchema.parse({}));
+    expect(r.ok && r.config.net.maxBodyBytes).toBe(33_554_432);
   });
 });

@@ -9,11 +9,40 @@
 //   so a key added later under a flagged section is safety-relevant by default;
 // - secrets never live here: a provider names its key (keyName), the value comes from env, the OS
 //   keyring or the 0600 key file.
+import { isAbsolute } from 'node:path';
 import { z } from 'zod';
 
 /** Flag a schema node as safety-relevant (B-1). Read back with safetyKeys(). */
 function safety<T extends z.ZodType>(schema: T): T {
   return schema.meta({ safety: true });
+}
+
+/**
+ * The closed set of codes a config issue can carry beyond zod's own (B-2). A refine raises
+ * { code: 'custom', params: { code: <one of these> } } and the loader (load.ts) turns it into the output code, only when
+ * the value is in this list: a typo or a future refine cannot invent an output code. Every named code has one fixed
+ * message below; a refine supplies the code and the path, never message text built from a value.
+ */
+export const CONFIG_ISSUE_CODES = [
+  'unknown-provider',
+  'unsupported',
+  'pin-output-exceeds-context',
+  'tiers-not-ascending',
+  'tier-missing-field',
+] as const;
+export type ConfigIssueCode = (typeof CONFIG_ISSUE_CODES)[number];
+
+export const CONFIG_ISSUE_MESSAGES: Readonly<Record<ConfigIssueCode, string>> = {
+  'unknown-provider': 'provider does not match the id of any configured provider',
+  unsupported: 'not supported yet: workspace.roots is supported from P2',
+  'pin-output-exceeds-context': 'maxOutputTokens must be smaller than contextTokens',
+  'tiers-not-ascending': 'tier thresholds (aboveInputTokens) must be strictly ascending',
+  'tier-missing-field': 'a cache price set on the base price must be set on every tier',
+};
+
+/** Add one named issue (B-2): the code in params, the fixed message, the given path. */
+function named(ctx: z.RefinementCtx, code: ConfigIssueCode, path: ReadonlyArray<string | number>): void {
+  ctx.addIssue({ code: 'custom', path: [...path], message: CONFIG_ISSUE_MESSAGES[code], params: { code } });
 }
 
 const ID = /^[a-z][a-z0-9_-]{0,63}$/;
@@ -92,22 +121,57 @@ function uniqueIds(items: ReadonlyArray<{ readonly id: string }>, ctx: z.Refinem
   }
 }
 
+/** Every price number (base and tier) is USD per 1,000,000 tokens. */
 const usd = z.number().min(0).max(1_000_000);
 
-const Price = z.strictObject({
-  model: z.string().min(1).max(128).regex(MODEL_ID),
+const CACHE_FIELDS = ['cacheRead', 'cacheWrite5m', 'cacheWrite1h'] as const;
+
+// A price tier (inherits safety from providers). When a request's input tokens exceed aboveInputTokens, the whole
+// request is priced at that tier (the highest matching tier wins). Whether "input tokens" counts cache tokens is a
+// per-provider fact decided with the ledger (P1-07); the key name does not change. USD per 1,000,000 tokens.
+const Tier = z.strictObject({
+  aboveInputTokens: z.number().int().min(1).max(10_000_000),
   input: usd,
   output: usd,
   cacheRead: usd.optional(),
   cacheWrite5m: usd.optional(),
   cacheWrite1h: usd.optional(),
-  // Provenance of the number. Prices are hand-maintained estimates (LEGAL-09).
-  source: url(512, { httpsOnly: true }),
-  asOf: z.string().max(10).regex(DATE).refine((d) => {
-    const t = Date.parse(d + 'T00:00:00Z');
-    return !Number.isNaN(t) && new Date(t).toISOString().startsWith(d);
-  }, 'not a real calendar date'),
 });
+
+const Price = z
+  .strictObject({
+    model: z.string().min(1).max(128).regex(MODEL_ID),
+    // USD per 1,000,000 tokens.
+    input: usd,
+    output: usd,
+    cacheRead: usd.optional(),
+    cacheWrite5m: usd.optional(),
+    cacheWrite1h: usd.optional(),
+    // Optional volume tiers, strictly ascending by threshold; a tier prices the whole request.
+    tiers: z
+      .array(Tier)
+      .max(4)
+      .superRefine((tiers, ctx) => {
+        for (let i = 1; i < tiers.length; i++) {
+          if ((tiers[i]?.aboveInputTokens ?? 0) <= (tiers[i - 1]?.aboveInputTokens ?? 0)) named(ctx, 'tiers-not-ascending', [i, 'aboveInputTokens']);
+        }
+      })
+      .optional(),
+    // Provenance of the number. Prices are hand-maintained estimates (LEGAL-09).
+    source: url(512, { httpsOnly: true }),
+    asOf: z.string().max(10).regex(DATE).refine((d) => {
+      const t = Date.parse(d + 'T00:00:00Z');
+      return !Number.isNaN(t) && new Date(t).toISOString().startsWith(d);
+    }, 'not a real calendar date'),
+  })
+  .superRefine((price, ctx) => {
+    // A tier has no fallback to the base rate for a cache field (that would under-price): the field must be there.
+    for (const [i, tier] of (price.tiers ?? []).entries()) {
+      for (const field of CACHE_FIELDS) {
+        if (price[field] !== undefined && tier[field] === undefined) named(ctx, 'tier-missing-field', ['tiers', i, field]);
+      }
+    }
+  });
 
 const Provider = z.strictObject({
   id: z.string().max(64).regex(ID),
@@ -117,6 +181,33 @@ const Provider = z.strictObject({
   keyName: z.string().max(64).regex(KEY_NAME).optional(),
   prices: z.array(Price).max(256).default(() => []),
 });
+
+// A call-class pin: the provider and model a class of call uses, and its limits. maxOutputTokens is the ceiling for
+// max_tokens and the value injected when a request has none (A-9); contextTokens is the model's context window.
+const CallPin = z
+  .strictObject({
+    provider: z.string().max(64).regex(ID),
+    model: z.string().min(1).max(128).regex(MODEL_ID),
+    maxOutputTokens: z.number().int().min(1).max(1_000_000),
+    contextTokens: z.number().int().min(1_024).max(10_000_000),
+  })
+  .superRefine((pin, ctx) => {
+    if (pin.maxOutputTokens >= pin.contextTokens) named(ctx, 'pin-output-exceeds-context', ['maxOutputTokens']);
+  });
+
+const CALL_CLASSES = ['turn', 'compact', 'title'] as const;
+
+/** A caller-supplied key may carry anything; only a plain object holding an own `roots` key is reported at workspace.roots. */
+function hasOwnRoots(value: unknown): boolean {
+  return typeof value === 'object' && value !== null && !Array.isArray(value) && Object.hasOwn(value, 'roots');
+}
+
+// A path to a CA file: absolute, no control characters (NUL included), 1..4096. Not opened in P1-01.
+const CaFile = z
+  .string()
+  .min(1)
+  .max(4096, { abort: true })
+  .refine((v) => isAbsolute(v) && !hasControlChar(v), 'must be an absolute path without control characters');
 
 const Hook = z.strictObject({
   id: z.string().max(64).regex(ID),
@@ -139,49 +230,103 @@ const DefaultOverride = z.strictObject({
   verdict: z.enum(['allow', 'ask', 'deny']),
 });
 
-export const ConfigSchema = z.strictObject({
-  version: z.literal(1).default(1),
+export const ConfigSchema = z
+  .strictObject({
+    version: z.literal(1).default(1),
 
-  providers: safety(
-    z.array(Provider).max(32).superRefine(uniqueIds).default(() => []),
-  ),
+    providers: safety(
+      z.array(Provider).max(32).superRefine(uniqueIds).default(() => []),
+    ),
 
-  // Egress (2.3.2). The allowlist adds to the provider base URLs; the proxy is the only proxy there is.
-  net: z
-    .strictObject({
-      proxy: safety(url(2048, { httpsOnly: false }).optional()),
-      egressAllowlist: safety(z.array(z.string().regex(HOSTNAME).max(253)).max(64).default(() => [])),
-    })
-    .prefault({}),
+    // Call-class pins (safety: a pin names the provider and model a class of call goes to, and its limits). All
+    // classes are absent by default: an unpinned class or an unpriced model is not a config error, the caller stops at
+    // call time and never falls back silently.
+    calls: safety(
+      z
+        .strictObject({
+          turn: CallPin.optional(),
+          compact: CallPin.optional(),
+          title: CallPin.optional(),
+        })
+        .optional(),
+    ),
 
-  hooks: safety(
-    z.array(Hook).max(64).superRefine(uniqueIds).default(() => []),
-  ),
+    // Spending caps in USD (safety: raising a cap weakens). No default: a cap is required at first run. Day and month
+    // roll over in UTC. Nesting (day >= session, month >= day) is not enforced here: the scopes nest in the ledger.
+    budget: safety(
+      z
+        .strictObject({
+          session: usd.optional(),
+          day: usd.optional(),
+          month: usd.optional(),
+        })
+        .optional(),
+    ),
 
-  layers: safety(
-    z.array(Layer).max(32).superRefine(uniqueIds).default(() => []),
-  ),
+    // Egress (2.3.2). The allowlist adds to the provider base URLs; the proxy is the only proxy there is. The whole
+    // section is safety-relevant: every key added to it later is flagged by default.
+    net: safety(
+      z
+        .strictObject({
+          proxy: safety(url(2048, { httpsOnly: false }).optional()),
+          egressAllowlist: safety(z.array(z.string().regex(HOSTNAME).max(253)).max(64).default(() => [])),
+          // One cap for the request body and for the decompressed response body.
+          maxBodyBytes: safety(z.number().int().min(1_048_576).max(134_217_728).default(33_554_432)),
+          // A CA file to trust in addition to the bundled roots. Only ever read from the one config root (A-13).
+          // Not opened in this version; checking the file it names is done where it is opened.
+          caFile: safety(CaFile.optional()),
+        })
+        .prefault({}),
+    ),
 
-  // Switches, modes and the default-table overrides (2.4.1, 2.3.3, 2.7.1).
-  safety: safety(
-    z
+    // Reserved for a later version, where `workspace.roots` widens the write grant. Any value is refused now, so a
+    // config written for the later version fails here instead of being silently ignored. The flag is on the node so
+    // everything added under it later is safety-relevant by default.
+    workspace: safety(
+      z
+        .unknown()
+        .superRefine((value, ctx) => {
+          named(ctx, 'unsupported', hasOwnRoots(value) ? ['roots'] : []);
+        })
+        .optional(),
+    ),
+
+    hooks: safety(
+      z.array(Hook).max(64).superRefine(uniqueIds).default(() => []),
+    ),
+
+    layers: safety(
+      z.array(Layer).max(32).superRefine(uniqueIds).default(() => []),
+    ),
+
+    // Switches, modes and the default-table overrides (2.4.1, 2.3.3, 2.7.1).
+    safety: safety(
+      z
+        .strictObject({
+          denyBlock: z.boolean().default(true),
+          hardBlock: z.boolean().default(true),
+          secretPatternScan: z.enum(['warn', 'block']).default('warn'),
+          defaultOverrides: z.array(DefaultOverride).max(32).default(() => []),
+        })
+        .prefault({}),
+    ),
+
+    // Not safety-relevant: looks only.
+    ui: z
       .strictObject({
-        denyBlock: z.boolean().default(true),
-        hardBlock: z.boolean().default(true),
-        secretPatternScan: z.enum(['warn', 'block']).default('warn'),
-        defaultOverrides: z.array(DefaultOverride).max(32).default(() => []),
+        theme: z.enum(['auto', 'light', 'dark']).default('auto'),
+        showTimestamps: z.boolean().default(false),
       })
       .prefault({}),
-  ),
-
-  // Not safety-relevant: looks only.
-  ui: z
-    .strictObject({
-      theme: z.enum(['auto', 'light', 'dark']).default('auto'),
-      showTimestamps: z.boolean().default(false),
-    })
-    .prefault({}),
-});
+  })
+  .superRefine((cfg, ctx) => {
+    // A pin must name a configured provider. Runs only when every field passed, so the provider ids are valid here.
+    const ids = new Set(cfg.providers.map((p) => p.id));
+    for (const klass of CALL_CLASSES) {
+      const pin = cfg.calls?.[klass];
+      if (pin !== undefined && !ids.has(pin.provider)) named(ctx, 'unknown-provider', ['calls', klass, 'provider']);
+    }
+  });
 
 export type Config = z.output<typeof ConfigSchema>;
 export type ConfigInput = z.input<typeof ConfigSchema>;
@@ -214,7 +359,8 @@ export function visitSchema(schema: z.core.$ZodType, visit: (node: SchemaNode) =
       schema instanceof z.ZodNumber ||
       schema instanceof z.ZodBoolean ||
       schema instanceof z.ZodEnum ||
-      schema instanceof z.ZodLiteral
+      schema instanceof z.ZodLiteral ||
+      schema instanceof z.ZodUnknown
     )
   ) {
     throw new Error('visitSchema: unsupported schema node at "' + path + '" (' + schema._zod.def.type + ')');

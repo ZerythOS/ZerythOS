@@ -38,6 +38,10 @@ function isFile(path: string): boolean {
 }
 
 function main(): void {
+  // First statement, before anything reads or creates a file: every file made from here on is private to the user.
+  // The call returns the mask it replaces; the second call returns the one now in force, and both are reported.
+  const umaskInherited = process.umask(0o077);
+  const umask = process.umask(0o077);
   // A closed pipe (zeryth --version | head -1) is not a crash.
   process.stdout.on('error', () => {
     process.exitCode = EXIT_FAIL;
@@ -50,7 +54,15 @@ function main(): void {
   }
   process.exitCode = runCli({
     argv: process.argv.slice(2),
-    env: { HOME: process.env['HOME'], XDG_CONFIG_HOME: process.env['XDG_CONFIG_HOME'] },
+    env: {
+      HOME: process.env['HOME'],
+      XDG_CONFIG_HOME: process.env['XDG_CONFIG_HOME'],
+      XDG_DATA_HOME: process.env['XDG_DATA_HOME'],
+      XDG_RUNTIME_DIR: process.env['XDG_RUNTIME_DIR'],
+    },
+    presentNames: Object.keys(process.env),
+    umask: { inherited: umaskInherited, current: umask },
+    uid: process.getuid?.() ?? -1,
     io: {
       out: (text) => process.stdout.write(text),
       err: (text) => process.stderr.write(text),
