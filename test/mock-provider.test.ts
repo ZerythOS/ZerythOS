@@ -291,8 +291,10 @@ describe('mock provider: shutdown', () => {
     const m = await start();
     m.respond([{ write: SSE_HEAD }, { delay: 60_000 }]);
     const pending = rawExchange(m.port, 'GET / HTTP/1.1\r\nHost: mock\r\n\r\n');
-    while (m.requests.length < 1) await new Promise((r) => setTimeout(r, 5));
-    await new Promise((r) => setTimeout(r, 20));
+    // Wait until the scripted 60 s delay is armed. A fixed sleep was not enough under CPU load; the deadline only bounds
+    // the wait (the test still fails if the timer never appears), and it is far below the delay itself.
+    const deadline = Date.now() + 10_000;
+    while ((m.requests.length < 1 || timeouts() <= before) && Date.now() < deadline) await new Promise((r) => setTimeout(r, 5));
     expect(timeouts()).toBeGreaterThan(before);
     await m.close();
     await pending;
