@@ -4,6 +4,11 @@
   "private": true,
   "description": "ZerythOS: pre-alpha. The zeryth binary prints its version and notices and checks the config; no engine yet.",
   "license": "AGPL-3.0-or-later",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ZerythOS/ZerythOS.git"
+  },
+  "homepage": "https://github.com/ZerythOS/ZerythOS",
   "type": "module",
   "bin": {
     "zeryth": "dist/zeryth.mjs"
