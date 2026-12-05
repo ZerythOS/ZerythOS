@@ -6,7 +6,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { InlinedPackagesSchema, RESERVED_NOTICES, type VersionInfo, parseInlinedList, printable, versionText } from '../../src/cli/notices.ts';
+import { InlinedPackagesSchema, RESERVED_NOTICES, type VersionInfo, parseInlinedList, printable, sourceUrl, versionText } from '../../src/cli/notices.ts';
 import { type CliContext, EXIT_FAIL, EXIT_OK, EXIT_USAGE, USAGE, asciiJson, runCli } from '../../src/cli/run.ts';
 import { VERSION } from '../../src/version.ts';
 
@@ -65,8 +65,10 @@ describe('version and notices', () => {
     expect(text).toContain('  Licence text: /p/LICENSE\n');
     expect(text).toContain('  Policy: /p/TRADEMARKS.md\n');
     expect(text).toContain('Third-party notices: /p/dist/THIRD_PARTY_NOTICES\n');
-    expect(text).toContain('  pi-tui (MIT) Copyright (c) 2025 Mario Zechner [terminal UI, not included in this build]\n');
-    expect(text).toContain('  kimi-code (MIT) Copyright (c) 2026 Moonshot AI [terminal UI, not included in this build]\n');
+    expect(text).not.toContain('pi-tui');
+    expect(text).not.toContain('kimi-code');
+    expect(text).not.toContain('Zechner');
+    expect(text).not.toContain('Moonshot');
     expect(text).toContain('  zod 4.6.7 (MIT) Copyright (c) 2025 Colin McDonnell [inlined]\n');
     expect(text.endsWith('\n')).toBe(true);
   });
@@ -75,15 +77,28 @@ describe('version and notices', () => {
     expect(versionText({ ...INFO, inlined: undefined })).toContain('(running from source: no dependencies are inlined)');
   });
 
-  it('every reserved notice is in THIRD_PARTY_NOTICES with its copyright line and licence', () => {
+  it('the terminal UI notices are gone: no reserved entries, nothing in THIRD_PARTY_NOTICES', () => {
     const notices = readFileSync(join(ROOT, 'THIRD_PARTY_NOTICES'), 'utf8');
-    expect(RESERVED_NOTICES.map((r) => r.copyright)).toEqual(['Copyright (c) 2025 Mario Zechner', 'Copyright (c) 2026 Moonshot AI']);
-    for (const r of RESERVED_NOTICES) {
-      expect(notices).toContain(r.copyright);
-      expect(notices).toContain(r.component);
-    }
-    // Two full MIT permission notices (one per reserved entry).
-    expect(notices.split('Permission is hereby granted, free of charge').length - 1).toBe(2);
+    expect(RESERVED_NOTICES).toEqual([]);
+    for (const gone of ['pi-tui', 'kimi-code', 'Zechner', 'Moonshot', 'Terminal UI']) expect(notices, gone).not.toContain(gone);
+    expect(notices).not.toContain('Permission is hereby granted, free of charge');
+  });
+
+  it('prints the source URL for the version and the free-software sentence', () => {
+    const lines = versionText(INFO).split('\n');
+    expect(lines).toContain('Source code: https://github.com/ZerythOS/ZerythOS/tree/v1.2.3');
+    expect(lines).toContain('This is free software: you may redistribute and/or modify it under the terms of the GNU Affero General Public License, version 3 or later.');
+    expect(sourceUrl('1.2.3-rc.1')).toBe('https://github.com/ZerythOS/ZerythOS/tree/v1.2.3-rc.1');
+    expect(sourceUrl('1\u001b[2J')).toBe('https://github.com/ZerythOS/ZerythOS/tree/v1\\u{1b}[2J');
+  });
+
+  it('package.json names the repository and homepage the --version source line points at', () => {
+    const pkg: unknown = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
+    expect(pkg).toMatchObject({
+      repository: { type: 'git', url: 'git+https://github.com/ZerythOS/ZerythOS.git' },
+      homepage: 'https://github.com/ZerythOS/ZerythOS',
+    });
+    expect(readFileSync(join(ROOT, 'README.md'), 'utf8')).toContain('Source code: <https://github.com/ZerythOS/ZerythOS>');
   });
 
   it('escapes everything outside printable ASCII in paths and package fields', () => {
