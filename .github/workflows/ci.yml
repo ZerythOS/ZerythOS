@@ -52,6 +52,7 @@ jobs:
         with:
           node-version: '26.14.0'
           package-manager-cache: false
+      - run: npm ci --ignore-scripts
       - run: npm test
 
   licence-gate:
