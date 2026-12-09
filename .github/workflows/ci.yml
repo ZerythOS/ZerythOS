@@ -107,6 +107,72 @@ jobs:
       - run: npm ci --ignore-scripts --registry=https://registry.npmjs.org/
       - run: npm test
 
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26.14.0'
+          package-manager-cache: false
+      - name: Refuse repo-supplied package-manager config (before any npm command)
+        run: |
+          # The file list goes through files, not a pipe: bash -e (the default shell) has no pipefail, so a failing
+          # "git ls-files" in "git ls-files | grep" would read as "no match" and let the job through.
+          git ls-files -z > "$RUNNER_TEMP/files"
+          tr '\0' '\n' < "$RUNNER_TEMP/files" > "$RUNNER_TEMP/files.txt"
+          rc=0
+          grep -iE '(^|/)(\.npmrc|\.yarnrc[^/]*|pnpm-[^/]*|npm-shrinkwrap\.json)$' "$RUNNER_TEMP/files.txt" || rc=$?
+          if [ "$rc" -eq 0 ]; then
+            echo "::error::.npmrc, .yarnrc*, pnpm-* and npm-shrinkwrap.json files are not accepted in the repo; npm uses the public registry and package-lock.json only"
+            exit 1
+          elif [ "$rc" -ne 1 ]; then
+            echo "::error::package-manager config guard could not read the file list (grep exit $rc)"
+            exit 1
+          fi
+      - run: npm ci --ignore-scripts --registry=https://registry.npmjs.org/
+      - name: Bundle with esbuild (native binary version verified, bundle smoke-run)
+        run: npm run build
+      - name: Package contents (npm pack --dry-run, exact file list)
+        run: npm run check:pack
+
+  e2e-headless:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26.14.0'
+          package-manager-cache: false
+      - name: Refuse repo-supplied package-manager config (before any npm command)
+        run: |
+          # The file list goes through files, not a pipe: bash -e (the default shell) has no pipefail, so a failing
+          # "git ls-files" in "git ls-files | grep" would read as "no match" and let the job through.
+          git ls-files -z > "$RUNNER_TEMP/files"
+          tr '\0' '\n' < "$RUNNER_TEMP/files" > "$RUNNER_TEMP/files.txt"
+          rc=0
+          grep -iE '(^|/)(\.npmrc|\.yarnrc[^/]*|pnpm-[^/]*|npm-shrinkwrap\.json)$' "$RUNNER_TEMP/files.txt" || rc=$?
+          if [ "$rc" -eq 0 ]; then
+            echo "::error::.npmrc, .yarnrc*, pnpm-* and npm-shrinkwrap.json files are not accepted in the repo; npm uses the public registry and package-lock.json only"
+            exit 1
+          elif [ "$rc" -ne 1 ]; then
+            echo "::error::package-manager config guard could not read the file list (grep exit $rc)"
+            exit 1
+          fi
+      - run: npm ci --ignore-scripts --registry=https://registry.npmjs.org/
+      - name: E2E boot smoke (build, npm pack, offline install of the tarball, the binary and the mock provider as separate processes)
+        run: npm run test:e2e
+
   licence-gate:
     runs-on: ubuntu-24.04
     timeout-minutes: 10

@@ -7,7 +7,9 @@
 //     here against temp git repositories, and fails closed when "git ls-files" or the file list cannot be produced (G4);
 //   - every "npm ci" is "npm ci --ignore-scripts --registry=https://registry.npmjs.org/", every "npm audit" names the
 //     registry too;
-//   - the lint job runs check-arch, run-oxlint and the self-test after the install; package.json chains them in "lint".
+//   - the lint job runs check-arch, run-oxlint and the self-test after the install; package.json chains them in "lint";
+//   - the build job bundles and checks the package contents, the e2e-headless job runs the built-binary boot smoke, each
+//     after the install (atlas-redesign 8.6 jobs "build" and "e2e-headless").
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -27,8 +29,8 @@ const runs = (job) => job.steps.map((s) => (typeof s.run === 'string' ? s.run : 
 const NPM_CMD = /^\s*npm\s/m;
 const npmJobs = Object.entries(ci.jobs).filter(([, j]) => runs(j).some((r) => NPM_CMD.test(r)));
 
-test('the npm jobs are the expected four', () => {
-  assert.deepEqual(npmJobs.map(([n]) => n).sort(), ['deps-audit', 'licence-gate', 'lint', 'unit']);
+test('the npm jobs are the expected six', () => {
+  assert.deepEqual(npmJobs.map(([n]) => n).sort(), ['build', 'deps-audit', 'e2e-headless', 'licence-gate', 'lint', 'unit']);
 });
 
 test('every npm ci and npm audit pins the public registry; npm ci never runs install scripts', () => {
@@ -42,7 +44,7 @@ test('every npm ci and npm audit pins the public registry; npm ci never runs ins
       if (/\bnpm audit\b/.test(r)) assert.ok(r.trim().endsWith(' ' + REGISTRY), name);
     }
   }
-  assert.equal(ciCount, 3);
+  assert.equal(ciCount, 5);
 });
 
 test('every npm job runs the package-manager config guard before its first npm command', () => {
@@ -116,14 +118,14 @@ test('the guard fails closed when git ls-files or the file list cannot be produc
   assert.equal(runGuard(['README.md'], { grepExit: 1 }), 0, 'grep exit 1 is "no match"');
 });
 
-test('the guard does not pipe git ls-files (bash -e has no pipefail), covers npm-shrinkwrap.json, and is the same in all four jobs (G1, G4)', () => {
+test('the guard does not pipe git ls-files (bash -e has no pipefail), covers npm-shrinkwrap.json, and is the same in all six jobs (G1, G4)', () => {
   const snippet = npmJobs[0][1].steps.find((s) => s.name === GUARD).run;
   const code = snippet.split('\n').filter((l) => !l.trimStart().startsWith('#')).join('\n');
   assert.doesNotMatch(code, /git ls-files[^\n]*\|/);
   assert.match(code, /^git ls-files -z > "\$RUNNER_TEMP\/files"$/m);
   assert.match(code, /npm-shrinkwrap\\\.json/);
   assert.match(code, /^grep -iE '[^'\n]*' "\$RUNNER_TEMP\/files\.txt" \|\| rc=\$\?$/m);
-  assert.equal(npmJobs.length, 4);
+  assert.equal(npmJobs.length, 6);
   for (const [name, job] of npmJobs) assert.equal(job.steps.find((s) => s.name === GUARD)?.run, snippet, name);
 });
 
@@ -133,6 +135,28 @@ test('the lint job runs check-arch, run-oxlint and the self-test after the insta
   const install = at('npm ci --ignore-scripts ' + REGISTRY);
   assert.ok(install >= 0);
   for (const cmd of ['npm run lint:arch-checks', 'npm run oxlint', 'npm run lint:arch-selftest']) assert.ok(at(cmd) > install, cmd);
+});
+
+test('the build job bundles and checks the package; the e2e-headless job runs the boot smoke; both after the install', () => {
+  for (const [job, cmds] of [['build', ['npm run build', 'npm run check:pack']], ['e2e-headless', ['npm run test:e2e']]]) {
+    const r = runs(ci.jobs[job]);
+    const at = (cmd) => r.findIndex((x) => x.trim() === cmd);
+    const install = at('npm ci --ignore-scripts ' + REGISTRY);
+    assert.ok(install >= 0, job);
+    let prev = install;
+    for (const cmd of cmds) {
+      assert.ok(at(cmd) > prev, job + ': ' + cmd);
+      prev = at(cmd);
+    }
+    assert.deepEqual(ci.jobs[job].permissions, { contents: 'read' }, job);
+    assert.equal(ci.jobs[job]['runs-on'], 'ubuntu-24.04', job);
+  }
+  assert.equal(pkg.scripts.build, 'node scripts/build.mjs');
+  assert.equal(pkg.scripts['check:pack'], 'node scripts/check-pack.mjs');
+  assert.equal(pkg.scripts['test:e2e'], 'vitest run --config test/e2e/vitest.config.ts');
+  assert.ok(!pkg.scripts.test.includes('test:e2e'), 'npm test (the unit job) stays unit-only');
+  const check = pkg.scripts.check.split(' && ');
+  for (const step of ['npm run build', 'npm run check:pack', 'npm run test:e2e']) assert.ok(check.includes(step), step);
 });
 
 test('package.json wires the scripts the lint job and npm test call', () => {

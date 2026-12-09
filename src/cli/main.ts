@@ -1,0 +1,63 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 The ZerythOS contributors
+// Entry point of the `zeryth` binary: the bundle's only entry (scripts/build.mjs). Wires the process to runCli().
+//
+// ZERYTH_BUILD_INLINED is replaced by the build (esbuild "define") with the JSON list of inlined third-party packages.
+// Running from source it is not defined: `typeof` is then "undefined" and the notices say so.
+import { statSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { type InlinedPackage, type NoticePaths, parseInlinedList } from './notices.ts';
+import { EXIT_FAIL, runCli } from './run.ts';
+import { VERSION } from '../version.ts';
+
+declare const ZERYTH_BUILD_INLINED: string | undefined;
+
+function buildInlined(): readonly InlinedPackage[] | undefined | 'invalid' {
+  return parseInlinedList(typeof ZERYTH_BUILD_INLINED === 'string' ? ZERYTH_BUILD_INLINED : undefined);
+}
+
+function noticePaths(bundled: boolean): NoticePaths {
+  const here = dirname(fileURLToPath(import.meta.url));
+  // Bundled: <package>/dist/zeryth.mjs, with the generated dist/THIRD_PARTY_NOTICES next to it.
+  // From source: <repo>/src/cli/main.ts.
+  const root = bundled ? resolve(here, '..') : resolve(here, '..', '..');
+  return {
+    license: join(root, 'LICENSE'),
+    trademarks: join(root, 'TRADEMARKS.md'),
+    thirdParty: bundled ? join(here, 'THIRD_PARTY_NOTICES') : join(root, 'THIRD_PARTY_NOTICES'),
+  };
+}
+
+function isFile(path: string): boolean {
+  try {
+    return statSync(path).isFile();
+  } catch {
+    return false;
+  }
+}
+
+function main(): void {
+  // A closed pipe (zeryth --version | head -1) is not a crash.
+  process.stdout.on('error', () => {
+    process.exitCode = EXIT_FAIL;
+  });
+  const inlined = buildInlined();
+  if (inlined === 'invalid') {
+    process.stderr.write('zeryth: this build carries an invalid notice list (rebuild it)\n');
+    process.exitCode = EXIT_FAIL;
+    return;
+  }
+  process.exitCode = runCli({
+    argv: process.argv.slice(2),
+    env: { HOME: process.env['HOME'], XDG_CONFIG_HOME: process.env['XDG_CONFIG_HOME'] },
+    io: {
+      out: (text) => process.stdout.write(text),
+      err: (text) => process.stderr.write(text),
+    },
+    version: { version: VERSION, paths: noticePaths(inlined !== undefined), inlined },
+    isFile,
+  });
+}
+
+main();
