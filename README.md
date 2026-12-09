@@ -1,5 +1,13 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!-- SPDX-FileCopyrightText: 2026 The ZerythOS contributors -->
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/zerythos-wordmark-dark.svg">
+    <img alt="ZerythOS" src="assets/brand/zerythos-wordmark-light.svg" width="420">
+  </picture>
+</p>
+
 # ZerythOS™
 
 Source code: <https://github.com/ZerythOS/ZerythOS>
@@ -44,3 +52,7 @@ and [TRADEMARKS.md](TRADEMARKS.md).
 Copyright (C) 2026 The ZerythOS contributors. Licensed under the GNU Affero General
 Public License, version 3 or (at your option) any later version. See [LICENSE](LICENSE).
 This program comes with ABSOLUTELY NO WARRANTY; see the licence for details.
+
+The ZerythOS name and logo are trademarks of the ZerythOS project and are not covered
+by the AGPL. The logo files in `assets/brand/` are not open source. See
+[TRADEMARKS.md](TRADEMARKS.md).
