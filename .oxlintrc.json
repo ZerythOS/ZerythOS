@@ -1,9 +1,27 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["typescript"],
-  "options": { "typeAware": true },
-  "categories": { "correctness": "error" },
-  "ignorePatterns": ["dist/**", "build/**", "coverage/**", "node_modules/**"],
+  "plugins": [
+    "typescript",
+    "import"
+  ],
+  "jsPlugins": [
+    {
+      "name": "zeryth",
+      "specifier": "./scripts/oxlint-zeryth-arch.mjs"
+    }
+  ],
+  "options": {
+    "typeAware": true
+  },
+  "categories": {
+    "correctness": "error"
+  },
+  "ignorePatterns": [
+    "dist/**",
+    "build/**",
+    "coverage/**",
+    "node_modules/**"
+  ],
   "rules": {
     "no-debugger": "error",
     "no-var": "error",
@@ -34,6 +52,1220 @@
     "typescript/no-unnecessary-type-assertion": "error",
     "typescript/no-confusing-void-expression": "error",
     "typescript/no-deprecated": "error",
-    "typescript/ban-ts-comment": "error"
-  }
+    "typescript/ban-ts-comment": "error",
+    "no-restricted-imports": [
+      "error",
+      {
+        "paths": [
+          {
+            "name": "vm",
+            "message": "node:vm, vm2, isolated-vm and QuickJS are not a boundary (SEC-05, A-24): no in-process agent code, agents are OS processes under zeryth-exec."
+          },
+          {
+            "name": "node:vm",
+            "message": "node:vm, vm2, isolated-vm and QuickJS are not a boundary (SEC-05, A-24): no in-process agent code, agents are OS processes under zeryth-exec."
+          },
+          {
+            "name": "vm2",
+            "message": "node:vm, vm2, isolated-vm and QuickJS are not a boundary (SEC-05, A-24): no in-process agent code, agents are OS processes under zeryth-exec."
+          },
+          {
+            "name": "isolated-vm",
+            "message": "node:vm, vm2, isolated-vm and QuickJS are not a boundary (SEC-05, A-24): no in-process agent code, agents are OS processes under zeryth-exec."
+          },
+          {
+            "name": "net",
+            "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+          },
+          {
+            "name": "node:net",
+            "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+          },
+          {
+            "name": "http",
+            "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+          },
+          {
+            "name": "node:http",
+            "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+          },
+          {
+            "name": "https",
+            "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+          },
+          {
+            "name": "node:https",
+            "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+          },
+          {
+            "name": "http2",
+            "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+          },
+          {
+            "name": "node:http2",
+            "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+          },
+          {
+            "name": "tls",
+            "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+          },
+          {
+            "name": "node:tls",
+            "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+          },
+          {
+            "name": "dns",
+            "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+          },
+          {
+            "name": "node:dns",
+            "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+          },
+          {
+            "name": "dns/promises",
+            "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+          },
+          {
+            "name": "node:dns/promises",
+            "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+          },
+          {
+            "name": "dgram",
+            "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+          },
+          {
+            "name": "node:dgram",
+            "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+          },
+          {
+            "name": "worker_threads",
+            "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+          },
+          {
+            "name": "node:worker_threads",
+            "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+          },
+          {
+            "name": "undici",
+            "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+          },
+          {
+            "name": "ws",
+            "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+          },
+          {
+            "name": "node-fetch",
+            "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+          },
+          {
+            "name": "cross-fetch",
+            "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+          },
+          {
+            "name": "axios",
+            "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+          },
+          {
+            "name": "got",
+            "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+          },
+          {
+            "name": "module",
+            "message": "createRequire / node:module can route around the import bans (A-24)."
+          },
+          {
+            "name": "node:module",
+            "message": "createRequire / node:module can route around the import bans (A-24)."
+          },
+          {
+            "name": "ffi",
+            "message": "node:ffi, wasi and the other native-code loaders are not a boundary (SEC-05, A-24): no in-process native code, agents are OS processes under zeryth-exec."
+          },
+          {
+            "name": "node:ffi",
+            "message": "node:ffi, wasi and the other native-code loaders are not a boundary (SEC-05, A-24): no in-process native code, agents are OS processes under zeryth-exec."
+          },
+          {
+            "name": "wasi",
+            "message": "node:ffi, wasi and the other native-code loaders are not a boundary (SEC-05, A-24): no in-process native code, agents are OS processes under zeryth-exec."
+          },
+          {
+            "name": "node:wasi",
+            "message": "node:ffi, wasi and the other native-code loaders are not a boundary (SEC-05, A-24): no in-process native code, agents are OS processes under zeryth-exec."
+          },
+          {
+            "name": "_http_agent",
+            "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port. (Internal _http_*/_tls_* modules, inspector and cluster reach the network too.)"
+          },
+          {
+            "name": "node:_http_agent",
+            "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port. (Internal _http_*/_tls_* modules, inspector and cluster reach the network too.)"
+          },
+          {
+            "name": "_http_client",
+            "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port. (Internal _http_*/_tls_* modules, inspector and cluster reach the network too.)"
+          },
+          {
+            "name": "node:_http_client",
+            "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port. (Internal _http_*/_tls_* modules, inspector and cluster reach the network too.)"
+          },
+          {
+            "name": "_http_common",
+            "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port. (Internal _http_*/_tls_* modules, inspector and cluster reach the network too.)"
+          },
+          {
+            "name": "node:_http_common",
+            "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port. (Internal _http_*/_tls_* modules, inspector and cluster reach the network too.)"
+          },
+          {
+            "name": "_http_incoming",
+            "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port. (Internal _http_*/_tls_* modules, inspector and cluster reach the network too.)"
+          },
+          {
+            "name": "node:_http_incoming",
+            "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port. (Internal _http_*/_tls_* modules, inspector and cluster reach the network too.)"
+          },
+          {
+            "name": "_http_outgoing",
+            "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port. (Internal _http_*/_tls_* modules, inspector and cluster reach the network too.)"
+          },
+          {
+            "name": "node:_http_outgoing",
+            "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port. (Internal _http_*/_tls_* modules, inspector and cluster reach the network too.)"
+          },
+          {
+            "name": "_http_server",
+            "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port. (Internal _http_*/_tls_* modules, inspector and cluster reach the network too.)"
+          },
+          {
+            "name": "node:_http_server",
+            "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port. (Internal _http_*/_tls_* modules, inspector and cluster reach the network too.)"
+          },
+          {
+            "name": "_tls_common",
+            "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port. (Internal _http_*/_tls_* modules, inspector and cluster reach the network too.)"
+          },
+          {
+            "name": "node:_tls_common",
+            "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port. (Internal _http_*/_tls_* modules, inspector and cluster reach the network too.)"
+          },
+          {
+            "name": "_tls_wrap",
+            "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port. (Internal _http_*/_tls_* modules, inspector and cluster reach the network too.)"
+          },
+          {
+            "name": "node:_tls_wrap",
+            "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port. (Internal _http_*/_tls_* modules, inspector and cluster reach the network too.)"
+          },
+          {
+            "name": "inspector",
+            "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port. (Internal _http_*/_tls_* modules, inspector and cluster reach the network too.)"
+          },
+          {
+            "name": "node:inspector",
+            "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port. (Internal _http_*/_tls_* modules, inspector and cluster reach the network too.)"
+          },
+          {
+            "name": "inspector/promises",
+            "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port. (Internal _http_*/_tls_* modules, inspector and cluster reach the network too.)"
+          },
+          {
+            "name": "node:inspector/promises",
+            "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port. (Internal _http_*/_tls_* modules, inspector and cluster reach the network too.)"
+          },
+          {
+            "name": "cluster",
+            "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port. (Internal _http_*/_tls_* modules, inspector and cluster reach the network too.)"
+          },
+          {
+            "name": "node:cluster",
+            "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port. (Internal _http_*/_tls_* modules, inspector and cluster reach the network too.)"
+          },
+          {
+            "name": "child_process",
+            "message": "I3 single tool path: only the executor zone (src/toolpath, src/tools, src/exec, src/host) may spawn processes."
+          },
+          {
+            "name": "node:child_process",
+            "message": "I3 single tool path: only the executor zone (src/toolpath, src/tools, src/exec, src/host) may spawn processes."
+          },
+          {
+            "name": "sqlite",
+            "message": "node:sqlite is not allowed in src: sqlite's loadExtension is a dlopen (native code in-process, SEC-05, A-24)."
+          },
+          {
+            "name": "node:sqlite",
+            "message": "node:sqlite is not allowed in src: sqlite's loadExtension is a dlopen (native code in-process, SEC-05, A-24)."
+          },
+          {
+            "name": "repl",
+            "message": "repl / node:repl evaluate arbitrary code (an eval backdoor); only test code may use it (A-24)."
+          },
+          {
+            "name": "node:repl",
+            "message": "repl / node:repl evaluate arbitrary code (an eval backdoor); only test code may use it (A-24)."
+          },
+          {
+            "name": "node:test",
+            "message": "node:test is not allowed in src: its run() spawns processes (I3). Test runners belong in test/."
+          },
+          {
+            "name": "process",
+            "message": "process is not allowed in src: a named import of getBuiltinModule/binding/dlopen from it bypasses the no-restricted-properties bans (security review gate 4, N5). Use the global process object."
+          },
+          {
+            "name": "node:process",
+            "message": "node:process is not allowed in src: a named import of getBuiltinModule/binding/dlopen from it bypasses the no-restricted-properties bans (security review gate 4, N5). Use the global process object."
+          }
+        ],
+        "patterns": [
+          {
+            "group": [
+              "quickjs*",
+              "*/quickjs*"
+            ],
+            "message": "node:vm, vm2, isolated-vm and QuickJS are not a boundary (SEC-05, A-24): no in-process agent code, agents are OS processes under zeryth-exec."
+          },
+          {
+            "group": [
+              "**/tools",
+              "**/tools/**",
+              "**/exec",
+              "**/exec/**"
+            ],
+            "message": "I3 single tool path: executors are reachable only through src/toolpath/ (and the host that wires ExecPort)."
+          },
+          {
+            "group": [
+              "**/test",
+              "**/test/**",
+              "**/scripts",
+              "**/scripts/**"
+            ],
+            "message": "Production code must not import from test/ or scripts/ (src to test laundering would bypass the import bans through a helper that is exempt from them)."
+          },
+          {
+            "regex": "(?i)^[\\s\\S]{257}|^(data|blob|https?|file):|[^a-z0-9@._/:-]|^/|^$|//|(^|/)([^/]*[^/.][^/]*|\\.\\.\\.+)/((.*/)?\\.\\.?(/|$)|$)",
+            "message": "Import specifiers must be plain relative or package names matching [a-z0-9@._/:-]: data:, blob:, http(s):, file: URLs, absolute paths and any other character (percent, backslash, whitespace, #imports aliases) can re-export a builtin, be normalised by the WHATWG URL parser into a different path, or hide a path from the zone globs (A-24). An empty specifier, an empty segment, and a \".\" or \"..\" segment after the leading ./ ../ run are rejected too: Node resolves \"pkg/../../x\" through a package without exports to any file in the repository (security review gate 5 F2)."
+          }
+        ]
+      }
+    ],
+    "no-restricted-globals": [
+      "error",
+      {
+        "globals": [
+          {
+            "name": "fetch",
+            "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+          },
+          {
+            "name": "WebSocket",
+            "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+          },
+          {
+            "name": "EventSource",
+            "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+          },
+          {
+            "name": "XMLHttpRequest",
+            "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+          }
+        ],
+        "checkGlobalObject": true,
+        "globalObjects": [
+          "global"
+        ]
+      }
+    ],
+    "no-restricted-properties": [
+      "error",
+      {
+        "object": "process",
+        "property": "getBuiltinModule",
+        "message": "process.getBuiltinModule bypasses the import bans."
+      },
+      {
+        "object": "process",
+        "property": "binding",
+        "message": "process.binding reaches internal sockets and vm."
+      },
+      {
+        "object": "process",
+        "property": "_linkedBinding",
+        "message": "internal bindings are banned."
+      },
+      {
+        "object": "process",
+        "property": "dlopen",
+        "message": "native addons are not loaded this way."
+      }
+    ],
+    "typescript/no-require-imports": "error",
+    "import/no-dynamic-require": "error",
+    "no-eval": "error",
+    "no-new-func": "error",
+    "typescript/no-implied-eval": "error"
+  },
+  "overrides": [
+    {
+      "files": [
+        "src/**",
+        "test/arch-lint-fixtures/src/**"
+      ],
+      "rules": {
+        "zeryth/arch-imports": "error"
+      }
+    },
+    {
+      "files": [
+        "src/net/**",
+        "test/arch-lint-fixtures/src/net/**"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "vm",
+                "message": "node:vm, vm2, isolated-vm and QuickJS are not a boundary (SEC-05, A-24): no in-process agent code, agents are OS processes under zeryth-exec."
+              },
+              {
+                "name": "node:vm",
+                "message": "node:vm, vm2, isolated-vm and QuickJS are not a boundary (SEC-05, A-24): no in-process agent code, agents are OS processes under zeryth-exec."
+              },
+              {
+                "name": "vm2",
+                "message": "node:vm, vm2, isolated-vm and QuickJS are not a boundary (SEC-05, A-24): no in-process agent code, agents are OS processes under zeryth-exec."
+              },
+              {
+                "name": "isolated-vm",
+                "message": "node:vm, vm2, isolated-vm and QuickJS are not a boundary (SEC-05, A-24): no in-process agent code, agents are OS processes under zeryth-exec."
+              },
+              {
+                "name": "module",
+                "message": "createRequire / node:module can route around the import bans (A-24)."
+              },
+              {
+                "name": "node:module",
+                "message": "createRequire / node:module can route around the import bans (A-24)."
+              },
+              {
+                "name": "ffi",
+                "message": "node:ffi, wasi and the other native-code loaders are not a boundary (SEC-05, A-24): no in-process native code, agents are OS processes under zeryth-exec."
+              },
+              {
+                "name": "node:ffi",
+                "message": "node:ffi, wasi and the other native-code loaders are not a boundary (SEC-05, A-24): no in-process native code, agents are OS processes under zeryth-exec."
+              },
+              {
+                "name": "wasi",
+                "message": "node:ffi, wasi and the other native-code loaders are not a boundary (SEC-05, A-24): no in-process native code, agents are OS processes under zeryth-exec."
+              },
+              {
+                "name": "node:wasi",
+                "message": "node:ffi, wasi and the other native-code loaders are not a boundary (SEC-05, A-24): no in-process native code, agents are OS processes under zeryth-exec."
+              },
+              {
+                "name": "child_process",
+                "message": "I3 single tool path: only the executor zone (src/toolpath, src/tools, src/exec, src/host) may spawn processes."
+              },
+              {
+                "name": "node:child_process",
+                "message": "I3 single tool path: only the executor zone (src/toolpath, src/tools, src/exec, src/host) may spawn processes."
+              },
+              {
+                "name": "sqlite",
+                "message": "node:sqlite is not allowed in src: sqlite's loadExtension is a dlopen (native code in-process, SEC-05, A-24)."
+              },
+              {
+                "name": "node:sqlite",
+                "message": "node:sqlite is not allowed in src: sqlite's loadExtension is a dlopen (native code in-process, SEC-05, A-24)."
+              },
+              {
+                "name": "repl",
+                "message": "repl / node:repl evaluate arbitrary code (an eval backdoor); only test code may use it (A-24)."
+              },
+              {
+                "name": "node:repl",
+                "message": "repl / node:repl evaluate arbitrary code (an eval backdoor); only test code may use it (A-24)."
+              },
+              {
+                "name": "node:test",
+                "message": "node:test is not allowed in src: its run() spawns processes (I3). Test runners belong in test/."
+              },
+              {
+                "name": "process",
+                "message": "process is not allowed in src: a named import of getBuiltinModule/binding/dlopen from it bypasses the no-restricted-properties bans (security review gate 4, N5). Use the global process object."
+              },
+              {
+                "name": "node:process",
+                "message": "node:process is not allowed in src: a named import of getBuiltinModule/binding/dlopen from it bypasses the no-restricted-properties bans (security review gate 4, N5). Use the global process object."
+              }
+            ],
+            "patterns": [
+              {
+                "group": [
+                  "quickjs*",
+                  "*/quickjs*"
+                ],
+                "message": "node:vm, vm2, isolated-vm and QuickJS are not a boundary (SEC-05, A-24): no in-process agent code, agents are OS processes under zeryth-exec."
+              },
+              {
+                "group": [
+                  "**/tools",
+                  "**/tools/**",
+                  "**/exec",
+                  "**/exec/**"
+                ],
+                "message": "I3 single tool path: executors are reachable only through src/toolpath/ (and the host that wires ExecPort)."
+              },
+              {
+                "group": [
+                  "**/test",
+                  "**/test/**",
+                  "**/scripts",
+                  "**/scripts/**"
+                ],
+                "message": "Production code must not import from test/ or scripts/ (src to test laundering would bypass the import bans through a helper that is exempt from them)."
+              },
+              {
+                "regex": "(?i)^[\\s\\S]{257}|^(data|blob|https?|file):|[^a-z0-9@._/:-]|^/|^$|//|(^|/)([^/]*[^/.][^/]*|\\.\\.\\.+)/((.*/)?\\.\\.?(/|$)|$)",
+                "message": "Import specifiers must be plain relative or package names matching [a-z0-9@._/:-]: data:, blob:, http(s):, file: URLs, absolute paths and any other character (percent, backslash, whitespace, #imports aliases) can re-export a builtin, be normalised by the WHATWG URL parser into a different path, or hide a path from the zone globs (A-24). An empty specifier, an empty segment, and a \".\" or \"..\" segment after the leading ./ ../ run are rejected too: Node resolves \"pkg/../../x\" through a package without exports to any file in the repository (security review gate 5 F2)."
+              }
+            ]
+          }
+        ],
+        "no-restricted-globals": "off",
+        "no-restricted-properties": "off"
+      }
+    },
+    {
+      "files": [
+        "src/toolpath/**",
+        "test/arch-lint-fixtures/src/toolpath/**",
+        "src/tools/**",
+        "test/arch-lint-fixtures/src/tools/**",
+        "src/exec/**",
+        "test/arch-lint-fixtures/src/exec/**",
+        "src/host/**",
+        "test/arch-lint-fixtures/src/host/**"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "vm",
+                "message": "node:vm, vm2, isolated-vm and QuickJS are not a boundary (SEC-05, A-24): no in-process agent code, agents are OS processes under zeryth-exec."
+              },
+              {
+                "name": "node:vm",
+                "message": "node:vm, vm2, isolated-vm and QuickJS are not a boundary (SEC-05, A-24): no in-process agent code, agents are OS processes under zeryth-exec."
+              },
+              {
+                "name": "vm2",
+                "message": "node:vm, vm2, isolated-vm and QuickJS are not a boundary (SEC-05, A-24): no in-process agent code, agents are OS processes under zeryth-exec."
+              },
+              {
+                "name": "isolated-vm",
+                "message": "node:vm, vm2, isolated-vm and QuickJS are not a boundary (SEC-05, A-24): no in-process agent code, agents are OS processes under zeryth-exec."
+              },
+              {
+                "name": "net",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+              },
+              {
+                "name": "node:net",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+              },
+              {
+                "name": "http",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+              },
+              {
+                "name": "node:http",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+              },
+              {
+                "name": "https",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+              },
+              {
+                "name": "node:https",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+              },
+              {
+                "name": "http2",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+              },
+              {
+                "name": "node:http2",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+              },
+              {
+                "name": "tls",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+              },
+              {
+                "name": "node:tls",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+              },
+              {
+                "name": "dns",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+              },
+              {
+                "name": "node:dns",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+              },
+              {
+                "name": "dns/promises",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+              },
+              {
+                "name": "node:dns/promises",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+              },
+              {
+                "name": "dgram",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+              },
+              {
+                "name": "node:dgram",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+              },
+              {
+                "name": "worker_threads",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+              },
+              {
+                "name": "node:worker_threads",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+              },
+              {
+                "name": "undici",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+              },
+              {
+                "name": "ws",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+              },
+              {
+                "name": "node-fetch",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+              },
+              {
+                "name": "cross-fetch",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+              },
+              {
+                "name": "axios",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+              },
+              {
+                "name": "got",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+              },
+              {
+                "name": "module",
+                "message": "createRequire / node:module can route around the import bans (A-24)."
+              },
+              {
+                "name": "node:module",
+                "message": "createRequire / node:module can route around the import bans (A-24)."
+              },
+              {
+                "name": "ffi",
+                "message": "node:ffi, wasi and the other native-code loaders are not a boundary (SEC-05, A-24): no in-process native code, agents are OS processes under zeryth-exec."
+              },
+              {
+                "name": "node:ffi",
+                "message": "node:ffi, wasi and the other native-code loaders are not a boundary (SEC-05, A-24): no in-process native code, agents are OS processes under zeryth-exec."
+              },
+              {
+                "name": "wasi",
+                "message": "node:ffi, wasi and the other native-code loaders are not a boundary (SEC-05, A-24): no in-process native code, agents are OS processes under zeryth-exec."
+              },
+              {
+                "name": "node:wasi",
+                "message": "node:ffi, wasi and the other native-code loaders are not a boundary (SEC-05, A-24): no in-process native code, agents are OS processes under zeryth-exec."
+              },
+              {
+                "name": "_http_agent",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port. (Internal _http_*/_tls_* modules, inspector and cluster reach the network too.)"
+              },
+              {
+                "name": "node:_http_agent",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port. (Internal _http_*/_tls_* modules, inspector and cluster reach the network too.)"
+              },
+              {
+                "name": "_http_client",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port. (Internal _http_*/_tls_* modules, inspector and cluster reach the network too.)"
+              },
+              {
+                "name": "node:_http_client",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port. (Internal _http_*/_tls_* modules, inspector and cluster reach the network too.)"
+              },
+              {
+                "name": "_http_common",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port. (Internal _http_*/_tls_* modules, inspector and cluster reach the network too.)"
+              },
+              {
+                "name": "node:_http_common",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port. (Internal _http_*/_tls_* modules, inspector and cluster reach the network too.)"
+              },
+              {
+                "name": "_http_incoming",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port. (Internal _http_*/_tls_* modules, inspector and cluster reach the network too.)"
+              },
+              {
+                "name": "node:_http_incoming",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port. (Internal _http_*/_tls_* modules, inspector and cluster reach the network too.)"
+              },
+              {
+                "name": "_http_outgoing",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port. (Internal _http_*/_tls_* modules, inspector and cluster reach the network too.)"
+              },
+              {
+                "name": "node:_http_outgoing",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port. (Internal _http_*/_tls_* modules, inspector and cluster reach the network too.)"
+              },
+              {
+                "name": "_http_server",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port. (Internal _http_*/_tls_* modules, inspector and cluster reach the network too.)"
+              },
+              {
+                "name": "node:_http_server",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port. (Internal _http_*/_tls_* modules, inspector and cluster reach the network too.)"
+              },
+              {
+                "name": "_tls_common",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port. (Internal _http_*/_tls_* modules, inspector and cluster reach the network too.)"
+              },
+              {
+                "name": "node:_tls_common",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port. (Internal _http_*/_tls_* modules, inspector and cluster reach the network too.)"
+              },
+              {
+                "name": "_tls_wrap",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port. (Internal _http_*/_tls_* modules, inspector and cluster reach the network too.)"
+              },
+              {
+                "name": "node:_tls_wrap",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port. (Internal _http_*/_tls_* modules, inspector and cluster reach the network too.)"
+              },
+              {
+                "name": "inspector",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port. (Internal _http_*/_tls_* modules, inspector and cluster reach the network too.)"
+              },
+              {
+                "name": "node:inspector",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port. (Internal _http_*/_tls_* modules, inspector and cluster reach the network too.)"
+              },
+              {
+                "name": "inspector/promises",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port. (Internal _http_*/_tls_* modules, inspector and cluster reach the network too.)"
+              },
+              {
+                "name": "node:inspector/promises",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port. (Internal _http_*/_tls_* modules, inspector and cluster reach the network too.)"
+              },
+              {
+                "name": "cluster",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port. (Internal _http_*/_tls_* modules, inspector and cluster reach the network too.)"
+              },
+              {
+                "name": "node:cluster",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port. (Internal _http_*/_tls_* modules, inspector and cluster reach the network too.)"
+              },
+              {
+                "name": "sqlite",
+                "message": "node:sqlite is not allowed in src: sqlite's loadExtension is a dlopen (native code in-process, SEC-05, A-24)."
+              },
+              {
+                "name": "node:sqlite",
+                "message": "node:sqlite is not allowed in src: sqlite's loadExtension is a dlopen (native code in-process, SEC-05, A-24)."
+              },
+              {
+                "name": "repl",
+                "message": "repl / node:repl evaluate arbitrary code (an eval backdoor); only test code may use it (A-24)."
+              },
+              {
+                "name": "node:repl",
+                "message": "repl / node:repl evaluate arbitrary code (an eval backdoor); only test code may use it (A-24)."
+              },
+              {
+                "name": "node:test",
+                "message": "node:test is not allowed in src: its run() spawns processes (I3). Test runners belong in test/."
+              },
+              {
+                "name": "process",
+                "message": "process is not allowed in src: a named import of getBuiltinModule/binding/dlopen from it bypasses the no-restricted-properties bans (security review gate 4, N5). Use the global process object."
+              },
+              {
+                "name": "node:process",
+                "message": "node:process is not allowed in src: a named import of getBuiltinModule/binding/dlopen from it bypasses the no-restricted-properties bans (security review gate 4, N5). Use the global process object."
+              }
+            ],
+            "patterns": [
+              {
+                "group": [
+                  "quickjs*",
+                  "*/quickjs*"
+                ],
+                "message": "node:vm, vm2, isolated-vm and QuickJS are not a boundary (SEC-05, A-24): no in-process agent code, agents are OS processes under zeryth-exec."
+              },
+              {
+                "group": [
+                  "**/test",
+                  "**/test/**",
+                  "**/scripts",
+                  "**/scripts/**"
+                ],
+                "message": "Production code must not import from test/ or scripts/ (src to test laundering would bypass the import bans through a helper that is exempt from them)."
+              },
+              {
+                "regex": "(?i)^[\\s\\S]{257}|^(data|blob|https?|file):|[^a-z0-9@._/:-]|^/|^$|//|(^|/)([^/]*[^/.][^/]*|\\.\\.\\.+)/((.*/)?\\.\\.?(/|$)|$)",
+                "message": "Import specifiers must be plain relative or package names matching [a-z0-9@._/:-]: data:, blob:, http(s):, file: URLs, absolute paths and any other character (percent, backslash, whitespace, #imports aliases) can re-export a builtin, be normalised by the WHATWG URL parser into a different path, or hide a path from the zone globs (A-24). An empty specifier, an empty segment, and a \".\" or \"..\" segment after the leading ./ ../ run are rejected too: Node resolves \"pkg/../../x\" through a package without exports to any file in the repository (security review gate 5 F2)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "test/**"
+      ],
+      "excludeFiles": [
+        "test/arch-lint-fixtures/**"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "vm",
+                "message": "node:vm, vm2, isolated-vm and QuickJS are not a boundary (SEC-05, A-24): no in-process agent code, agents are OS processes under zeryth-exec."
+              },
+              {
+                "name": "node:vm",
+                "message": "node:vm, vm2, isolated-vm and QuickJS are not a boundary (SEC-05, A-24): no in-process agent code, agents are OS processes under zeryth-exec."
+              },
+              {
+                "name": "vm2",
+                "message": "node:vm, vm2, isolated-vm and QuickJS are not a boundary (SEC-05, A-24): no in-process agent code, agents are OS processes under zeryth-exec."
+              },
+              {
+                "name": "isolated-vm",
+                "message": "node:vm, vm2, isolated-vm and QuickJS are not a boundary (SEC-05, A-24): no in-process agent code, agents are OS processes under zeryth-exec."
+              },
+              {
+                "name": "ffi",
+                "message": "node:ffi, wasi and the other native-code loaders are not a boundary (SEC-05, A-24): no in-process native code, agents are OS processes under zeryth-exec."
+              },
+              {
+                "name": "node:ffi",
+                "message": "node:ffi, wasi and the other native-code loaders are not a boundary (SEC-05, A-24): no in-process native code, agents are OS processes under zeryth-exec."
+              },
+              {
+                "name": "wasi",
+                "message": "node:ffi, wasi and the other native-code loaders are not a boundary (SEC-05, A-24): no in-process native code, agents are OS processes under zeryth-exec."
+              },
+              {
+                "name": "node:wasi",
+                "message": "node:ffi, wasi and the other native-code loaders are not a boundary (SEC-05, A-24): no in-process native code, agents are OS processes under zeryth-exec."
+              }
+            ],
+            "patterns": [
+              {
+                "group": [
+                  "quickjs*",
+                  "*/quickjs*"
+                ],
+                "message": "node:vm, vm2, isolated-vm and QuickJS are not a boundary (SEC-05, A-24): no in-process agent code, agents are OS processes under zeryth-exec."
+              }
+            ]
+          }
+        ],
+        "no-restricted-globals": "off",
+        "no-restricted-properties": "off"
+      }
+    },
+    {
+      "files": [
+        "src/engine/**",
+        "test/arch-lint-fixtures/src/engine/**"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "vm",
+                "message": "node:vm, vm2, isolated-vm and QuickJS are not a boundary (SEC-05, A-24): no in-process agent code, agents are OS processes under zeryth-exec."
+              },
+              {
+                "name": "node:vm",
+                "message": "node:vm, vm2, isolated-vm and QuickJS are not a boundary (SEC-05, A-24): no in-process agent code, agents are OS processes under zeryth-exec."
+              },
+              {
+                "name": "vm2",
+                "message": "node:vm, vm2, isolated-vm and QuickJS are not a boundary (SEC-05, A-24): no in-process agent code, agents are OS processes under zeryth-exec."
+              },
+              {
+                "name": "isolated-vm",
+                "message": "node:vm, vm2, isolated-vm and QuickJS are not a boundary (SEC-05, A-24): no in-process agent code, agents are OS processes under zeryth-exec."
+              },
+              {
+                "name": "net",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+              },
+              {
+                "name": "node:net",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+              },
+              {
+                "name": "http",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+              },
+              {
+                "name": "node:http",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+              },
+              {
+                "name": "https",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+              },
+              {
+                "name": "node:https",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+              },
+              {
+                "name": "http2",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+              },
+              {
+                "name": "node:http2",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+              },
+              {
+                "name": "tls",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+              },
+              {
+                "name": "node:tls",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+              },
+              {
+                "name": "dns",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+              },
+              {
+                "name": "node:dns",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+              },
+              {
+                "name": "dns/promises",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+              },
+              {
+                "name": "node:dns/promises",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+              },
+              {
+                "name": "dgram",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+              },
+              {
+                "name": "node:dgram",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+              },
+              {
+                "name": "worker_threads",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+              },
+              {
+                "name": "node:worker_threads",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+              },
+              {
+                "name": "undici",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+              },
+              {
+                "name": "ws",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+              },
+              {
+                "name": "node-fetch",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+              },
+              {
+                "name": "cross-fetch",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+              },
+              {
+                "name": "axios",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+              },
+              {
+                "name": "got",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+              },
+              {
+                "name": "module",
+                "message": "createRequire / node:module can route around the import bans (A-24)."
+              },
+              {
+                "name": "node:module",
+                "message": "createRequire / node:module can route around the import bans (A-24)."
+              },
+              {
+                "name": "fs",
+                "message": "I10 engine is a guest: no process, filesystem, OS or child-process access except through Host ports."
+              },
+              {
+                "name": "node:fs",
+                "message": "I10 engine is a guest: no process, filesystem, OS or child-process access except through Host ports."
+              },
+              {
+                "name": "fs/promises",
+                "message": "I10 engine is a guest: no process, filesystem, OS or child-process access except through Host ports."
+              },
+              {
+                "name": "node:fs/promises",
+                "message": "I10 engine is a guest: no process, filesystem, OS or child-process access except through Host ports."
+              },
+              {
+                "name": "process",
+                "message": "I10 engine is a guest: no process, filesystem, OS or child-process access except through Host ports."
+              },
+              {
+                "name": "node:process",
+                "message": "I10 engine is a guest: no process, filesystem, OS or child-process access except through Host ports."
+              },
+              {
+                "name": "os",
+                "message": "I10 engine is a guest: no process, filesystem, OS or child-process access except through Host ports."
+              },
+              {
+                "name": "node:os",
+                "message": "I10 engine is a guest: no process, filesystem, OS or child-process access except through Host ports."
+              },
+              {
+                "name": "child_process",
+                "message": "I10 engine is a guest: no process, filesystem, OS or child-process access except through Host ports."
+              },
+              {
+                "name": "node:child_process",
+                "message": "I10 engine is a guest: no process, filesystem, OS or child-process access except through Host ports."
+              },
+              {
+                "name": "inspector",
+                "message": "I10 engine is a guest: no process, filesystem, OS or child-process access except through Host ports."
+              },
+              {
+                "name": "node:inspector",
+                "message": "I10 engine is a guest: no process, filesystem, OS or child-process access except through Host ports."
+              },
+              {
+                "name": "cluster",
+                "message": "I10 engine is a guest: no process, filesystem, OS or child-process access except through Host ports."
+              },
+              {
+                "name": "node:cluster",
+                "message": "I10 engine is a guest: no process, filesystem, OS or child-process access except through Host ports."
+              },
+              {
+                "name": "repl",
+                "message": "I10 engine is a guest: no process, filesystem, OS or child-process access except through Host ports."
+              },
+              {
+                "name": "node:repl",
+                "message": "I10 engine is a guest: no process, filesystem, OS or child-process access except through Host ports."
+              },
+              {
+                "name": "ffi",
+                "message": "node:ffi, wasi and the other native-code loaders are not a boundary (SEC-05, A-24): no in-process native code, agents are OS processes under zeryth-exec."
+              },
+              {
+                "name": "node:ffi",
+                "message": "node:ffi, wasi and the other native-code loaders are not a boundary (SEC-05, A-24): no in-process native code, agents are OS processes under zeryth-exec."
+              },
+              {
+                "name": "wasi",
+                "message": "node:ffi, wasi and the other native-code loaders are not a boundary (SEC-05, A-24): no in-process native code, agents are OS processes under zeryth-exec."
+              },
+              {
+                "name": "node:wasi",
+                "message": "node:ffi, wasi and the other native-code loaders are not a boundary (SEC-05, A-24): no in-process native code, agents are OS processes under zeryth-exec."
+              },
+              {
+                "name": "_http_agent",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port. (Internal _http_*/_tls_* modules, inspector and cluster reach the network too.)"
+              },
+              {
+                "name": "node:_http_agent",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port. (Internal _http_*/_tls_* modules, inspector and cluster reach the network too.)"
+              },
+              {
+                "name": "_http_client",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port. (Internal _http_*/_tls_* modules, inspector and cluster reach the network too.)"
+              },
+              {
+                "name": "node:_http_client",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port. (Internal _http_*/_tls_* modules, inspector and cluster reach the network too.)"
+              },
+              {
+                "name": "_http_common",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port. (Internal _http_*/_tls_* modules, inspector and cluster reach the network too.)"
+              },
+              {
+                "name": "node:_http_common",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port. (Internal _http_*/_tls_* modules, inspector and cluster reach the network too.)"
+              },
+              {
+                "name": "_http_incoming",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port. (Internal _http_*/_tls_* modules, inspector and cluster reach the network too.)"
+              },
+              {
+                "name": "node:_http_incoming",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port. (Internal _http_*/_tls_* modules, inspector and cluster reach the network too.)"
+              },
+              {
+                "name": "_http_outgoing",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port. (Internal _http_*/_tls_* modules, inspector and cluster reach the network too.)"
+              },
+              {
+                "name": "node:_http_outgoing",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port. (Internal _http_*/_tls_* modules, inspector and cluster reach the network too.)"
+              },
+              {
+                "name": "_http_server",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port. (Internal _http_*/_tls_* modules, inspector and cluster reach the network too.)"
+              },
+              {
+                "name": "node:_http_server",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port. (Internal _http_*/_tls_* modules, inspector and cluster reach the network too.)"
+              },
+              {
+                "name": "_tls_common",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port. (Internal _http_*/_tls_* modules, inspector and cluster reach the network too.)"
+              },
+              {
+                "name": "node:_tls_common",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port. (Internal _http_*/_tls_* modules, inspector and cluster reach the network too.)"
+              },
+              {
+                "name": "_tls_wrap",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port. (Internal _http_*/_tls_* modules, inspector and cluster reach the network too.)"
+              },
+              {
+                "name": "node:_tls_wrap",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port. (Internal _http_*/_tls_* modules, inspector and cluster reach the network too.)"
+              },
+              {
+                "name": "inspector/promises",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port. (Internal _http_*/_tls_* modules, inspector and cluster reach the network too.)"
+              },
+              {
+                "name": "node:inspector/promises",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port. (Internal _http_*/_tls_* modules, inspector and cluster reach the network too.)"
+              },
+              {
+                "name": "sqlite",
+                "message": "node:sqlite is not allowed in src: sqlite's loadExtension is a dlopen (native code in-process, SEC-05, A-24)."
+              },
+              {
+                "name": "node:sqlite",
+                "message": "node:sqlite is not allowed in src: sqlite's loadExtension is a dlopen (native code in-process, SEC-05, A-24)."
+              },
+              {
+                "name": "node:test",
+                "message": "node:test is not allowed in src: its run() spawns processes (I3). Test runners belong in test/."
+              }
+            ],
+            "patterns": [
+              {
+                "group": [
+                  "quickjs*",
+                  "*/quickjs*"
+                ],
+                "message": "node:vm, vm2, isolated-vm and QuickJS are not a boundary (SEC-05, A-24): no in-process agent code, agents are OS processes under zeryth-exec."
+              },
+              {
+                "group": [
+                  "**/tools",
+                  "**/tools/**",
+                  "**/exec",
+                  "**/exec/**"
+                ],
+                "message": "I3 single tool path: executors are reachable only through src/toolpath/ (and the host that wires ExecPort)."
+              },
+              {
+                "group": [
+                  "**/config/write*",
+                  "**/config/switch*",
+                  "**/switch",
+                  "**/switch/**"
+                ],
+                "message": "I9/A-21: engine/ must not import the config writer or the switch module (planned paths)."
+              },
+              {
+                "group": [
+                  "**/test",
+                  "**/test/**",
+                  "**/scripts",
+                  "**/scripts/**"
+                ],
+                "message": "Production code must not import from test/ or scripts/ (src to test laundering would bypass the import bans through a helper that is exempt from them)."
+              },
+              {
+                "regex": "(?i)^[\\s\\S]{257}|^(data|blob|https?|file):|[^a-z0-9@._/:-]|^/|^$|//|(^|/)([^/]*[^/.][^/]*|\\.\\.\\.+)/((.*/)?\\.\\.?(/|$)|$)",
+                "message": "Import specifiers must be plain relative or package names matching [a-z0-9@._/:-]: data:, blob:, http(s):, file: URLs, absolute paths and any other character (percent, backslash, whitespace, #imports aliases) can re-export a builtin, be normalised by the WHATWG URL parser into a different path, or hide a path from the zone globs (A-24). An empty specifier, an empty segment, and a \".\" or \"..\" segment after the leading ./ ../ run are rejected too: Node resolves \"pkg/../../x\" through a package without exports to any file in the repository (security review gate 5 F2)."
+              }
+            ]
+          }
+        ],
+        "no-restricted-globals": [
+          "error",
+          {
+            "globals": [
+              {
+                "name": "fetch",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+              },
+              {
+                "name": "WebSocket",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+              },
+              {
+                "name": "EventSource",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+              },
+              {
+                "name": "XMLHttpRequest",
+                "message": "I1 single egress: only src/net/ may open sockets (atlas-redesign 2.5). Use the host model port."
+              },
+              {
+                "name": "process",
+                "message": "I10 engine is a guest: no process, filesystem, OS or child-process access except through Host ports."
+              }
+            ],
+            "checkGlobalObject": true,
+            "globalObjects": [
+              "global"
+            ]
+          }
+        ],
+        "import/no-mutable-exports": "error"
+      }
+    }
+  ]
 }
