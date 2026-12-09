@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 The ZerythOS contributors -->
 # ZerythOS™
 
+Source code: <https://github.com/ZerythOS/ZerythOS>
+
 Status: **pre-alpha skeleton**. This repository holds the licence, project policies, CI,
 the config schema, the Bridge protocol schemas and a `zeryth` binary that only prints its
 version and notices and checks the config. There is no engine and no release yet.

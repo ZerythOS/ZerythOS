@@ -29,7 +29,7 @@ export function parseInlinedList(raw: string | undefined): readonly InlinedPacka
   }
 }
 
-/** Code whose notice ships in THIRD_PARTY_NOTICES before the code itself does (the terminal UI, P1). */
+/** Code whose notice ships in THIRD_PARTY_NOTICES before the code itself does. None today. */
 export interface ReservedNotice {
   readonly component: string;
   readonly license: string;
@@ -37,10 +37,7 @@ export interface ReservedNotice {
   readonly status: string;
 }
 
-export const RESERVED_NOTICES: readonly ReservedNotice[] = [
-  { component: 'pi-tui', license: 'MIT', copyright: 'Copyright (c) 2025 Mario Zechner', status: 'terminal UI, not included in this build' },
-  { component: 'kimi-code', license: 'MIT', copyright: 'Copyright (c) 2026 Moonshot AI', status: 'terminal UI, not included in this build' },
-];
+export const RESERVED_NOTICES: readonly ReservedNotice[] = [];
 
 export interface NoticePaths {
   readonly license: string;
@@ -69,12 +66,19 @@ export function printable(text: string, max = 1024): string {
   return out;
 }
 
+/** Where the source of this version lives (AGPL-3.0 section 13): the release tag in the project repository. */
+export function sourceUrl(version: string): string {
+  return 'https://github.com/ZerythOS/ZerythOS/tree/v' + printable(version);
+}
+
 export function versionText(info: VersionInfo): string {
   const lines = [
     'zeryth ' + printable(info.version),
     'Copyright (C) 2026 The ZerythOS contributors.',
     'License: GNU Affero General Public License, version 3 or (at your option) any later version',
     '(AGPL-3.0-or-later). This program comes with ABSOLUTELY NO WARRANTY; see the licence.',
+    'Source code: ' + sourceUrl(info.version),
+    'This is free software: you may redistribute and/or modify it under the terms of the GNU Affero General Public License, version 3 or later.',
     '  Licence text: ' + printable(info.paths.license),
     '',
     'Trademarks: "ZerythOS" is an unregistered trademark of the ZerythOS project. The licence',

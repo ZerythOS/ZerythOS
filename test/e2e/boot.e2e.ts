@@ -7,7 +7,7 @@
 //   3. the installed bin (node_modules/.bin/zeryth, run through its shebang) is started as a separate process, with a
 //      minimal environment and a hermetic HOME/XDG, against the mock provider running as another separate process.
 // Assertions: --version prints the version, the AGPL notice, the trademark notice and every third-party notice
-// (Zechner, Moonshot AI, each inlined package) and every file it names exists in the installation; `config check` loads
+// (the source URL, each inlined package) and every file it names exists in the installation; `config check` loads
 // a config that points at the mock and reports it; the mock receives nothing from the binary (there is no engine or
 // net/ yet, so P0 boot must not send a byte); the bundle still runs with zod and yaml removed from the installation
 // (they are compiled in); and the installed bundle gives the same output when run under Node's permission model with
@@ -234,8 +234,9 @@ describe('the packed zeryth binary (P0 boot smoke)', () => {
     expect(out).toContain('GNU Affero General Public License, version 3 or (at your option) any later version');
     expect(out).toContain('(AGPL-3.0-or-later). This program comes with ABSOLUTELY NO WARRANTY');
     expect(out).toContain('"ZerythOS" is an unregistered trademark of the ZerythOS project');
-    expect(out).toContain('pi-tui (MIT) Copyright (c) 2025 Mario Zechner');
-    expect(out).toContain('kimi-code (MIT) Copyright (c) 2026 Moonshot AI');
+    expect(lines).toContain('Source code: https://github.com/ZerythOS/ZerythOS/tree/v' + pkg.version);
+    expect(lines).toContain('This is free software: you may redistribute and/or modify it under the terms of the GNU Affero General Public License, version 3 or later.');
+    for (const gone of ['pi-tui', 'kimi-code', 'Zechner', 'Moonshot']) expect(out).not.toContain(gone);
 
     const pkgDir = join(install, 'node_modules', 'zerythos');
     const named = (label: string): string => {
