@@ -6,7 +6,7 @@
 import { closeSync, constants, fstatSync, openSync, readSync } from 'node:fs';
 import { join } from 'node:path';
 import { LineCounter, type Node, isAlias, isMap, isPair, isScalar, isSeq, parseDocument, type YAMLError } from 'yaml';
-import { type Config, ConfigSchema } from './schema.ts';
+import { CONFIG_ISSUE_CODES, CONFIG_ISSUE_MESSAGES, type Config, type ConfigIssueCode, ConfigSchema } from './schema.ts';
 import { CONFIG_FILE_NAME, type ConfigEnv, resolveConfigRoot } from './paths.ts';
 
 /** Largest config file accepted (bytes). A real config is a few KiB. */
@@ -105,6 +105,18 @@ function issueMessage(i: { readonly code: string; readonly message: string; read
     return 'Unrecognized key' + (names.length === 1 ? ': ' : 's: ') + names.join(', ');
   }
   return i.message;
+}
+
+/**
+ * The output code of a zod issue (B-2). zod reports a refine as `custom`; a refine in schema.ts names its code in
+ * params.code. That name is used only when the issue is `custom` and the name is in CONFIG_ISSUE_CODES, so a typo or a
+ * future refine cannot invent an output code. Anything else keeps zod's own code (unnamed customs stay `custom`).
+ */
+export function namedIssueCode(i: { readonly code: string; readonly params?: unknown }): ConfigIssueCode | undefined {
+  if (i.code !== 'custom') return undefined;
+  const p = i.params;
+  if (typeof p !== 'object' || p === null || !('code' in p)) return undefined;
+  return CONFIG_ISSUE_CODES.find((c) => c === p.code);
 }
 
 function formatPath(path: ReadonlyArray<PropertyKey>): string {
@@ -225,11 +237,12 @@ export function parseConfigText(text: string): ConfigParse {
   if (parsed.success) return { ok: true, config: parsed.data };
   return {
     ok: false,
-    issues: parsed.error.issues.slice(0, MAX_ISSUES).map((i) => ({
-      path: formatPath(i.path),
-      code: i.code,
-      message: clip(issueMessage(i)),
-    })),
+    issues: parsed.error.issues.slice(0, MAX_ISSUES).map((i) => {
+      const code = namedIssueCode(i);
+      // A named code has one fixed message: nothing from the input reaches it.
+      if (code !== undefined) return { path: formatPath(i.path), code, message: CONFIG_ISSUE_MESSAGES[code] };
+      return { path: formatPath(i.path), code: i.code, message: clip(issueMessage(i)) };
+    }),
   };
 }
 

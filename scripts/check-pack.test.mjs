@@ -65,6 +65,6 @@ test('main() runs the command packCommand describes', () => {
 });
 
 test('the e2e uses the same npm isolation settings', () => {
-  const e2e = readFileSync(new URL('../test/e2e/boot.e2e.ts', import.meta.url), 'utf8');
+  const e2e = readFileSync(new URL('../test/support/packed-binary.ts', import.meta.url), 'utf8');
   for (const key of Object.keys(isolatedNpmEnv('/w', '/bin')).filter((k) => k.startsWith('npm_config_'))) assert.ok(e2e.includes(key + ':'), key);
 });
