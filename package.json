@@ -11,15 +11,16 @@
   "homepage": "https://github.com/ZerythOS/ZerythOS",
   "type": "module",
   "bin": {
-    "zeryth": "dist/zeryth.mjs"
+    "zeryth": "bin/zeryth"
   },
   "files": [
+    "bin/zeryth",
     "dist/zeryth.mjs",
     "dist/THIRD_PARTY_NOTICES",
     "TRADEMARKS.md"
   ],
   "engines": {
-    "node": ">=26"
+    "node": ">=26.14.0 <27"
   },
   "scripts": {
     "lint": "node scripts/check-spdx.mjs && node scripts/lint-personal.mjs && npm run lint:arch-checks && npm run oxlint && npm run lint:arch-selftest",
@@ -31,10 +32,11 @@
     "lint:arch-selftest": "node scripts/arch-lint-selftest.mjs",
     "test": "npm run test:unit && npm run test:scripts",
     "licence-gate": "node scripts/licence-gate.mjs",
-    "check": "npm run lint && npm test && npm run licence-gate && npm run build && npm run check:pack && npm run test:e2e",
+    "check": "npm run lint && npm test && npm run licence-gate && npm run build && npm run check:pack && npm run test:e2e && npm run test:security",
     "test:unit": "vitest run",
     "test:scripts": "node --test \"scripts/*.test.mjs\"",
-    "test:e2e": "vitest run --config test/e2e/vitest.config.ts"
+    "test:e2e": "vitest run --config test/e2e/vitest.config.ts",
+    "test:security": "vitest run --config test/security/vitest.config.ts"
   },
   "devDependencies": {
     "@types/node": "26.6.11",

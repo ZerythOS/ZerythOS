@@ -20,9 +20,12 @@ import {
   type Scenario,
   installPacked,
   makeScenario,
+  runBin,
+  runBinWithUmask,
   removePacked,
   runChecked,
   runConfined,
+  runDirect,
   startMock,
   treeSnapshot,
 } from '../support/packed-binary.ts';
@@ -48,6 +51,11 @@ afterAll(async () => {
 });
 
 const CHECK = ['config', 'check'];
+
+/** `sh -c 'umask X; exec node --permission ... bundle config check'`: no launcher, so the bundle sees the inherited mask. */
+function runWithUmask(umask: string, scn: Scenario): Run {
+  return runBinWithUmask(p, umask, CHECK, { cwd: scn.cwd, env: scn.env() }, [process.execPath, '--permission', '--allow-fs-read=*', p.entry]);
+}
 type Which = 'config' | 'data' | 'runtime';
 
 /** Make a root directory with exactly this mode (chmod, so the umask cannot change it). */
@@ -70,6 +78,27 @@ function ok(r: Run): z.output<typeof CheckOk> {
   expect(r.status, r.stdout + r.stderr).toBe(0);
   expect(r.stderr).toBe('');
   return CheckOk.parse(JSON.parse(r.stdout));
+}
+
+/** The launcher refuses before node starts: exit 1, fixed text on stderr, nothing on stdout, and the tree is unchanged. */
+function launcherRefusal(scn: Scenario, env: NodeJS.ProcessEnv, text: string): void {
+  const before = treeSnapshot(scn.dir);
+  const r = runBin(p, CHECK, { cwd: scn.cwd, env });
+  expect(treeSnapshot(scn.dir)).toEqual(before);
+  expect(r.status, r.stdout + r.stderr).toBe(1);
+  expect(r.stdout).toBe('');
+  expect(r.stderr).toContain(text);
+}
+
+/**
+ * The bundle started with node directly under --permission with read access to everything (what the launcher passes) and no
+ * write grant: the JS side of the same checks, which the launcher would otherwise answer first. The tree is unchanged.
+ */
+function direct(scn: Scenario, env: NodeJS.ProcessEnv = scn.env()): Run {
+  const before = treeSnapshot(scn.dir);
+  const r = runDirect(p, ['--permission', '--allow-fs-read=*'], CHECK, { cwd: scn.cwd, env });
+  expect(treeSnapshot(scn.dir)).toEqual(before);
+  return r;
 }
 
 
@@ -185,9 +214,11 @@ describe('A-17a: root modes at the binary', () => {
       expect(out.issues[0]?.message).toContain('fix or unset XDG_RUNTIME_DIR');
       chmodSync(scn.xdgRuntime, 0o700);
     }
+    // A relative path never reaches node: the launcher refuses it (the same text for the JS rule is in test/config/runtime-root.test.ts).
     const rel = makeScenario(p, 'xdg-rel');
-    const relOut = fail(runChecked(p, rel, CHECK, { env: rel.env({ set: { XDG_RUNTIME_DIR: 'rel/run' } }) }));
-    expect(relOut.issues).toMatchObject([{ path: 'roots.runtime', code: 'root-invalid' }]);
+    launcherRefusal(rel, rel.env({ set: { XDG_RUNTIME_DIR: 'rel/run' } }), 'the runtime directory is not an absolute path of plain names');
+    const relDirect = fail(direct(rel, rel.env({ set: { XDG_RUNTIME_DIR: 'rel/run' } })));
+    expect(relDirect.issues).toMatchObject([{ path: 'roots.runtime', code: 'root-invalid' }]);
     const missing = makeScenario(p, 'xdg-missing');
     const missOut = fail(runChecked(p, missing, CHECK, { env: missing.env({ set: { XDG_RUNTIME_DIR: join(missing.dir, 'nope') } }) }));
     expect(missOut.issues).toMatchObject([{ path: 'roots.runtime', code: 'runtime-unsafe' }]);
@@ -214,10 +245,14 @@ describe('A-17a: root modes at the binary', () => {
   });
 
   // 7
-  it('umask (T-7): the binary sets 0077 whatever it inherits, and reports what it inherited', () => {
+  it('umask (T-7): the bundle sets 0077 whatever it inherits, and reports what it inherited (direct run: the launcher sets 0077 itself, see L-4)', () => {
     for (const inherited of ['000', '022', '027']) {
       const scn = makeScenario(p, 'umask-' + inherited);
-      const out = ok(runChecked(p, scn, CHECK, { umask: inherited }));
+      const before = treeSnapshot(scn.dir);
+      const r = runWithUmask(inherited, scn);
+      expect(treeSnapshot(scn.dir)).toEqual(before);
+      const out = ok(r);
+      expect(out.mode).toBe('direct');
       expect(out.umaskInherited).toBe('0' + inherited);
       expect(out.umask).toBe('0077');
     }
@@ -241,18 +276,23 @@ describe('A-17a: root modes at the binary', () => {
       it(which + ' root as a symlink to /root: root-owner (stat follows the link: uid 0, mode 0700, so only the owner branch refuses)', () => {
         const scn = makeScenario(p, 'root-owner-' + which);
         symlinkSync('/root', rootPath(scn, which));
-        const out = fail(runChecked(p, scn, CHECK));
+        // The launcher cannot enter /root, so it refuses first; the JS rule that names the owner is shown on a direct run.
+        launcherRefusal(scn, scn.env(), 'the ' + which + ' directory cannot be entered');
+        const out = fail(direct(scn));
         expect(out.issues).toMatchObject([{ path: 'roots.' + which, code: 'root-owner' }]);
       });
     }
 
-    it('XDG_RUNTIME_DIR=/root: runtime-unsafe (the owner branch); XDG_RUNTIME_DIR=/tmp (root-owned 1777): runtime-unsafe', () => {
-      for (const dir of ['/root', '/tmp']) {
-        const scn = makeScenario(p, 'xdg-foreign');
-        const out = fail(runChecked(p, scn, CHECK, { env: scn.env({ set: { XDG_RUNTIME_DIR: dir } }) }));
-        expect(out.issues, dir).toMatchObject([{ path: 'roots.runtime', code: 'runtime-unsafe' }]);
-        expect(out.issues[0]?.message).toContain('fix or unset XDG_RUNTIME_DIR');
-      }
+    it('XDG_RUNTIME_DIR=/tmp (root-owned 1777): runtime-unsafe; XDG_RUNTIME_DIR=/root cannot be entered: the launcher refuses, a direct run says root-unreadable', () => {
+      const scn = makeScenario(p, 'xdg-foreign');
+      const out = fail(runChecked(p, scn, CHECK, { env: scn.env({ set: { XDG_RUNTIME_DIR: '/tmp' } }) }));
+      expect(out.issues).toMatchObject([{ path: 'roots.runtime', code: 'runtime-unsafe' }]);
+      expect(out.issues[0]?.message).toContain('fix or unset XDG_RUNTIME_DIR');
+      const root = makeScenario(p, 'xdg-root');
+      launcherRefusal(root, root.env({ set: { XDG_RUNTIME_DIR: '/root' } }), 'the runtime directory cannot be entered');
+      const directOut = fail(direct(root, root.env({ set: { XDG_RUNTIME_DIR: '/root' } })));
+      expect(directOut.issues).toMatchObject([{ path: 'roots.runtime', code: 'root-unreadable' }]);
+      expect(directOut.issues[0]?.message).toContain('EACCES');
     });
   });
 
@@ -263,7 +303,9 @@ describe('A-17a: root modes at the binary', () => {
     makeRoot(scn.dataRoot, 0o700);
     chmodSync(scn.xdgData, 0o000);
     try {
-      const out = fail(runChecked(p, scn, CHECK));
+      // The launcher cannot enter the parent and refuses; a direct run fails closed with the errno, never "absent".
+      launcherRefusal(scn, scn.env(), 'the data directory cannot be entered');
+      const out = fail(direct(scn));
       expect(out.issues).toMatchObject([{ path: 'roots.data', code: 'root-unreadable' }]);
       expect(out.issues[0]?.message).toContain('EACCES');
     } finally {
@@ -287,8 +329,9 @@ describe('A-17a: root modes at the binary', () => {
     it('without read access to the data root: root-unreadable (ERR_ACCESS_DENIED), exit 1; with it, the same run is fine', () => {
       const scn = makeScenario(p, 'confined');
       makeRoot(scn.configRoot, 0o700);
-      // The base of XDG_RUNTIME_DIR is stat-ed too, so a confined run that sets it grants the base (T-9).
-      const grants = ['--allow-fs-read=' + p.pkgDir, '--allow-fs-read=' + scn.configRoot, '--allow-fs-read=' + scn.xdgRuntime];
+      // Each root is resolved to a physical path first, which looks at its first existing ancestor: a confined run grants
+      // that directory (the XDG directory) for each root, and the base of XDG_RUNTIME_DIR for the runtime root (T-9).
+      const grants = ['--allow-fs-read=' + p.pkgDir, '--allow-fs-read=' + scn.xdgConfig, '--allow-fs-read=' + scn.xdgRuntime];
       const before = treeSnapshot(scn.dir);
       const denied = runConfined(p, grants, CHECK, { cwd: scn.cwd, env: scn.env() });
       expect(treeSnapshot(scn.dir)).toEqual(before);
@@ -296,16 +339,16 @@ describe('A-17a: root modes at the binary', () => {
       expect(out.issues).toMatchObject([{ path: 'roots.data', code: 'root-unreadable' }]);
       expect(out.issues[0]?.message).toContain('ERR_ACCESS_DENIED');
 
-      const granted = runConfined(p, [...grants, '--allow-fs-read=' + scn.dataRoot], CHECK, { cwd: scn.cwd, env: scn.env() });
+      const granted = runConfined(p, [...grants, '--allow-fs-read=' + scn.xdgData], CHECK, { cwd: scn.cwd, env: scn.env() });
       expect(ok(granted).markers).toEqual([]);
     });
 
     it('T-9: granting only <XDG_RUNTIME_DIR>/zeryth and not the base is root-unreadable for the base', () => {
       const scn = makeScenario(p, 'confined-base');
-      const grants = ['--allow-fs-read=' + p.pkgDir, '--allow-fs-read=' + scn.configRoot, '--allow-fs-read=' + scn.dataRoot, '--allow-fs-read=' + scn.runtimeRoot];
+      const grants = ['--allow-fs-read=' + p.pkgDir, '--allow-fs-read=' + scn.xdgConfig, '--allow-fs-read=' + scn.xdgData, '--allow-fs-read=' + scn.runtimeRoot];
       const out = fail(runConfined(p, grants, CHECK, { cwd: scn.cwd, env: scn.env() }));
       expect(out.issues).toMatchObject([{ path: 'roots.runtime', code: 'root-unreadable' }]);
-      expect(out.issues[0]?.message).toContain('XDG_RUNTIME_DIR');
+      expect(out.issues[0]?.message).toContain('the runtime directory');
       expect(out.issues[0]?.message).toContain('ERR_ACCESS_DENIED');
     });
 
@@ -315,7 +358,7 @@ describe('A-17a: root modes at the binary', () => {
       // the grant covers that exact path and nothing under it (a launcher must create the roots first, or grant "<root>/*").
       makeRoot(scn.configRoot, 0o700);
       makeRoot(scn.dataRoot, 0o700);
-      const grants = ['--allow-fs-read=' + p.pkgDir, '--allow-fs-read=' + scn.configRoot, '--allow-fs-read=' + scn.dataRoot];
+      const grants = ['--allow-fs-read=' + p.pkgDir, '--allow-fs-read=' + scn.xdgConfig, '--allow-fs-read=' + scn.xdgData];
       const out = ok(runConfined(p, grants, CHECK, { cwd: scn.cwd, env: scn.env({ unset: ['XDG_RUNTIME_DIR'] }) }));
       expect(out.runtimeSource).toBe('data-run');
     });

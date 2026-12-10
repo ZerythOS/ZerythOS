@@ -9,7 +9,11 @@
 //     registry too;
 //   - the lint job runs check-arch, run-oxlint and the self-test after the install; package.json chains them in "lint";
 //   - the build job bundles and checks the package contents, the e2e-headless job runs the built-binary boot smoke, each
-//     after the install (atlas-redesign 8.6 jobs "build" and "e2e-headless").
+//     after the install (atlas-redesign 8.6 jobs "build" and "e2e-headless");
+//   - the security job runs test/security/** after the install, and the non-required macos-launcher job runs the launcher
+//     files; both hold the job properties below: contents: read only, no persisted credentials, no
+//     pull_request_target, every action pinned to a commit;
+//   - one Node floor in three places: the self-check's NODE_FLOOR, engines.node and every node-version in the workflow.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -29,8 +33,8 @@ const runs = (job) => job.steps.map((s) => (typeof s.run === 'string' ? s.run : 
 const NPM_CMD = /^\s*npm\s/m;
 const npmJobs = Object.entries(ci.jobs).filter(([, j]) => runs(j).some((r) => NPM_CMD.test(r)));
 
-test('the npm jobs are the expected six', () => {
-  assert.deepEqual(npmJobs.map(([n]) => n).sort(), ['build', 'deps-audit', 'e2e-headless', 'licence-gate', 'lint', 'unit']);
+test('the npm jobs are the expected eight', () => {
+  assert.deepEqual(npmJobs.map(([n]) => n).sort(), ['build', 'deps-audit', 'e2e-headless', 'licence-gate', 'lint', 'macos-launcher', 'security', 'unit']);
 });
 
 test('every npm ci and npm audit pins the public registry; npm ci never runs install scripts', () => {
@@ -44,7 +48,7 @@ test('every npm ci and npm audit pins the public registry; npm ci never runs ins
       if (/\bnpm audit\b/.test(r)) assert.ok(r.trim().endsWith(' ' + REGISTRY), name);
     }
   }
-  assert.equal(ciCount, 5);
+  assert.equal(ciCount, 7);
 });
 
 test('every npm job runs the package-manager config guard before its first npm command', () => {
@@ -118,14 +122,14 @@ test('the guard fails closed when git ls-files or the file list cannot be produc
   assert.equal(runGuard(['README.md'], { grepExit: 1 }), 0, 'grep exit 1 is "no match"');
 });
 
-test('the guard does not pipe git ls-files (bash -e has no pipefail), covers npm-shrinkwrap.json, and is the same in all six jobs (G1, G4)', () => {
+test('the guard does not pipe git ls-files (bash -e has no pipefail), covers npm-shrinkwrap.json, and is the same in all eight jobs (G1, G4)', () => {
   const snippet = npmJobs[0][1].steps.find((s) => s.name === GUARD).run;
   const code = snippet.split('\n').filter((l) => !l.trimStart().startsWith('#')).join('\n');
   assert.doesNotMatch(code, /git ls-files[^\n]*\|/);
   assert.match(code, /^git ls-files -z > "\$RUNNER_TEMP\/files"$/m);
   assert.match(code, /npm-shrinkwrap\\\.json/);
   assert.match(code, /^grep -iE '[^'\n]*' "\$RUNNER_TEMP\/files\.txt" \|\| rc=\$\?$/m);
-  assert.equal(npmJobs.length, 6);
+  assert.equal(npmJobs.length, 8);
   for (const [name, job] of npmJobs) assert.equal(job.steps.find((s) => s.name === GUARD)?.run, snippet, name);
 });
 
@@ -157,6 +161,69 @@ test('the build job bundles and checks the package; the e2e-headless job runs th
   assert.ok(!pkg.scripts.test.includes('test:e2e'), 'npm test (the unit job) stays unit-only');
   const check = pkg.scripts.check.split(' && ');
   for (const step of ['npm run build', 'npm run check:pack', 'npm run test:e2e']) assert.ok(check.includes(step), step);
+});
+
+test('the security job runs the security tests after the install; check runs them too; the unit job does not', () => {
+  const r = runs(ci.jobs.security);
+  const at = (cmd) => r.findIndex((x) => x.trim() === cmd);
+  const install = at('npm ci --ignore-scripts ' + REGISTRY);
+  assert.ok(install >= 0);
+  assert.ok(at('npm run test:security') > install);
+  assert.equal(pkg.scripts['test:security'], 'vitest run --config test/security/vitest.config.ts');
+  assert.ok(pkg.scripts.check.split(' && ').includes('npm run test:security'), 'npm run check includes the security tests');
+  assert.ok(!pkg.scripts.test.includes('test:security'), 'npm test (the unit job) stays unit-only');
+  assert.ok(!pkg.scripts['test:e2e'].includes('security'));
+  assert.equal(ci.jobs.security['runs-on'], 'ubuntu-24.04');
+});
+
+test('the macos-launcher job runs the four launcher files after the install, on macos-15, and is not a gate on anything else', () => {
+  const job = ci.jobs['macos-launcher'];
+  assert.equal(job['runs-on'], 'macos-15');
+  const r = runs(job);
+  const install = r.findIndex((x) => x.trim() === 'npm ci --ignore-scripts ' + REGISTRY);
+  assert.ok(install >= 0);
+  const run = r.findIndex((x) => x.trim().startsWith('npm run test:security -- '));
+  assert.ok(run > install);
+  const files = r[run].trim().split(' -- ')[1].split(' ');
+  assert.deepEqual(files, ['test/security/L-1-permission.e2e.ts', 'test/security/L-4-launcher-env.e2e.ts', 'test/security/L-4-launcher-mechanics.e2e.ts', 'test/security/L-5-root-grants.e2e.ts']);
+  for (const [name, j] of Object.entries(ci.jobs)) assert.ok(!(j.needs ?? []).includes('macos-launcher'), name + ' does not wait for the macOS job');
+});
+
+test('security and macos-launcher have contents: read only, no persisted credentials, pinned actions, and the workflow has no pull_request_target', () => {
+  assert.deepEqual(ci.permissions, {});
+  const triggers = Object.keys(ci.on ?? ci[true] ?? {});
+  assert.ok(!triggers.includes('pull_request_target'), 'triggers: ' + triggers.join(', '));
+  assert.ok(!JSON.stringify(ci).includes('pull_request_target'));
+  for (const name of ['security', 'macos-launcher']) {
+    const job = ci.jobs[name];
+    assert.deepEqual(job.permissions, { contents: 'read' }, name);
+    assert.equal(typeof job['timeout-minutes'], 'number', name);
+    assert.equal(job.secrets, undefined, name);
+    const checkout = job.steps.find((x) => typeof x.uses === 'string' && x.uses.startsWith('actions/checkout@'));
+    assert.ok(checkout, name + ' checks out');
+    assert.equal(checkout.with['persist-credentials'], false, name);
+    for (const step of job.steps) {
+      if (step.uses !== undefined) assert.match(step.uses, /^[\w.-]+\/[\w.-]+@[0-9a-f]{40}$/, name + ': ' + step.uses);
+      assert.equal(step.env === undefined || !JSON.stringify(step.env).includes('secrets.'), true, name + ': no secret in the environment');
+    }
+  }
+});
+
+test('one Node floor in three places: the self-check, engines.node and every node-version in the workflow', () => {
+  const src = readFileSync(join(root, 'src/cli/selfcheck.ts'), 'utf8');
+  const floor = /export const NODE_FLOOR = '(\d+\.\d+\.\d+)';/.exec(src)?.[1];
+  assert.ok(floor, 'NODE_FLOOR is a plain constant in selfcheck.ts');
+  assert.equal(pkg.engines.node, '>=' + floor + ' <' + String(Number(floor.split('.')[0]) + 1));
+  const pins = [];
+  for (const [name, job] of Object.entries(ci.jobs)) {
+    for (const step of job.steps) if (step.with?.['node-version'] !== undefined) pins.push([name, step.with['node-version']]);
+  }
+  assert.ok(pins.length >= 8, 'node-version pins: ' + String(pins.length));
+  for (const [name, v] of pins) assert.equal(v, floor, name);
+  // The sandbox and the lockfile root entry carry the same engines.
+  const lock = JSON.parse(readFileSync(join(root, 'package-lock.json'), 'utf8'));
+  assert.equal(lock.packages[''].engines.node, pkg.engines.node);
+  assert.deepEqual(lock.packages[''].bin, pkg.bin);
 });
 
 test('package.json wires the scripts the lint job and npm test call', () => {

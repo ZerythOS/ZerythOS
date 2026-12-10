@@ -7,7 +7,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { checkEnv } from '../../src/cli/startup.ts';
+import { ENV_STRIPPED_TABLE, checkEnv, checkLeftover, parseLaunch } from '../../src/cli/startup.ts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -83,6 +83,60 @@ describe('env table', () => {
   });
 });
 
+describe('env table with the names the launcher removed', () => {
+  const launch = (names: string): ReturnType<typeof parseLaunch> => parseLaunch(names);
+
+  it('a removed name is treated as present: the two refused names refuse, with the same fixed message', () => {
+    for (const name of REFUSE) {
+      expect(checkEnv([], launch(name)).issues).toEqual([{ path: 'env.' + name, code: 'env-refused', message: name + ' is set: unset it, whatever its value' }]);
+    }
+  });
+
+  it('the four P1-01 "ignored" names keep their id and say they were removed by the launcher', () => {
+    for (const name of MARK.filter((n) => !PROXY.includes(n))) {
+      const r = checkEnv([], launch(name));
+      expect(r.issues).toEqual([]);
+      expect(r.markers).toEqual([{ id: 'env-ignored', level: 'red', message: name + ' is set and ignored by zeryth (removed by the launcher)' }]);
+      expect(r.markers[0]?.message).toContain('ignored');
+    }
+    // Present in the environment (a direct run) the text is the old one.
+    expect(checkEnv(['SSL_CERT_FILE']).markers[0]?.message).toBe('SSL_CERT_FILE is set and ignored by zeryth');
+  });
+
+  it('every other table name gets an env-stripped marker that names it, in the table order', () => {
+    const others = ENV_STRIPPED_TABLE.filter((n) => !REFUSE.includes(n) && !MARK.includes(n));
+    expect(others).toHaveLength(21);
+    const r = checkEnv([], launch([...others].reverse().join(',')));
+    expect(r.issues).toEqual([]);
+    expect(r.markers.map((m) => m.id)).toEqual(others.map(() => 'env-stripped'));
+    expect(r.markers.map((m) => m.message.split(' ')[0])).toEqual([...others]);
+    for (const m of r.markers) expect(m.message).toContain('the launcher removed it, it has no effect on this run');
+  });
+
+  it('names outside the table are only counted, together, and never shown', () => {
+    const r = checkEnv([], launch('NODE_ZZZ,OPENSSL_X,SSL_CERT_Y,PI_TUI_Z,NODE_OPTIONS'));
+    expect(r.markers.map((m) => m.message.split(' ')[0])).toEqual(['NODE_OPTIONS', '4']);
+    expect(JSON.stringify(r)).not.toContain('ZZZ');
+  });
+
+  it('the leftover rule: a table name present is named, the two refused names are left to their own rule, other names are counted', () => {
+    expect(checkLeftover(['NODE_OPTIONS'])[0]?.message).toContain('NODE_OPTIONS is still set');
+    expect(checkLeftover(['NODE_TLS_REJECT_UNAUTHORIZED'])).toEqual([]);
+    expect(checkLeftover(['OPENSSL_ZZZ'])[0]?.message).toContain('1 other variable(s) with a reserved prefix are still set');
+    expect(checkLeftover(['PATH', 'NODEX', 'XNODE_', 'SSL_CERTX'])).toEqual([]);
+  });
+
+  it('property: the whole output of the env check holds no arbitrary name, removed or present', () => {
+    const foreign = fc.stringMatching(/^[A-Za-z0-9_]{1,20}$/).map((n) => 'ZQ~' + n);
+    fc.assert(
+      fc.property(fc.array(foreign, { maxLength: 30 }), fc.array(foreign, { maxLength: 30 }), (present, removed) => {
+        const out = JSON.stringify([checkEnv(present, parseLaunch(removed.join(','))), checkLeftover(present)]);
+        expect(out).not.toContain('ZQ~');
+      }),
+    );
+  });
+});
+
 describe('main.ts source shape (T-7: the order of umask is not provable from the binary)', () => {
   const text = readFileSync(join(ROOT, 'src', 'cli', 'main.ts'), 'utf8');
 
@@ -96,6 +150,13 @@ describe('main.ts source shape (T-7: the order of umask is not provable from the
       .filter((l) => l !== '' && !l.startsWith('//'));
     expect(body[0]).toBe('const umaskInherited = process.umask(0o077);');
     expect(body[1]).toBe('const umask = process.umask(0o077);');
+  });
+
+  it('the self-check context is built from the live process: the permission API, execArgv, cwd, the Node version and the launcher variable', () => {
+    for (const piece of ['permission: process.permission', 'execArgv: process.execArgv', 'nodeVersion: process.versions.node', "launchStripped: process.env['ZERYTH_LAUNCH_STRIPPED']", 'cwd: currentDir()']) {
+      expect(text, piece).toContain(piece);
+    }
+    expect(text).toContain('selfcheck: selfcheckContext(inlined !== undefined)');
   });
 
   it('the file has no top-level call before the final main();', () => {

@@ -49,6 +49,9 @@ export const CheckOk = z.strictObject({
   runtimeSource: z.enum(['xdg', 'data-run']),
   umask: z.string(),
   umaskInherited: z.string(),
+  permission: z.literal('on'),
+  launcher: z.boolean(),
+  mode: z.enum(['launcher', 'direct']),
   markers: z.array(Marker),
   providers: z.array(z.strictObject({ id: z.string(), kind: z.string(), baseURL: z.string() })),
 });
@@ -145,6 +148,8 @@ export interface Packed {
   /** The installed bundle, <pkgDir>/dist/zeryth.mjs. */
   readonly entry: string;
   readonly home: string;
+  /** An empty working directory of its own: not the work directory, which holds the home, the config root and the install. */
+  readonly cwd: string;
   /** XDG_CONFIG_HOME (the config root is <configDir>/zeryth). */
   readonly configDir: string;
   readonly tarballFiles: readonly string[];
@@ -156,7 +161,7 @@ export function installPacked(): Packed {
   const work = realpathSync(mkdtempSync(join(ROOT, '.tmp', 'zeryth-e2e-')));
   for (const d of ['tmp', 'pack', 'install/seed', 'npm-cache']) mkdirSync(join(work, d), { recursive: true });
   // The user-owned roots are 0700, as a real install keeps them (a 0755 root would show a root-readable marker).
-  for (const d of ['home', 'config/zeryth']) mkdirSync(join(work, d), { recursive: true, mode: 0o700 });
+  for (const d of ['home', 'config/zeryth', 'cwd']) mkdirSync(join(work, d), { recursive: true, mode: 0o700 });
   const home = join(work, 'home');
   const configDir = join(work, 'config');
   const install = join(work, 'install');
@@ -197,7 +202,7 @@ export function installPacked(): Packed {
   const bin = join(install, 'node_modules', '.bin', 'zeryth');
   expect(existsSync(bin)).toBe(true);
   const pkgDir = join(install, 'node_modules', 'zerythos');
-  return { work, install, bin, pkgDir, entry: join(pkgDir, 'dist', 'zeryth.mjs'), home, configDir, tarballFiles };
+  return { work, install, bin, pkgDir, entry: join(pkgDir, 'dist', 'zeryth.mjs'), home, cwd: join(work, 'cwd'), configDir, tarballFiles };
 }
 
 /** Remove the work directory (afterAll). */
@@ -241,19 +246,33 @@ export function binEnv(p: Packed, opts: EnvOptions = {}): NodeJS.ProcessEnv {
   return applyEnv({ PATH: process.env['PATH'] ?? '', HOME: p.home, XDG_CONFIG_HOME: p.configDir, TMPDIR: join(p.work, 'tmp'), LANG: 'C' }, opts);
 }
 
-/** Run the installed bin. The default cwd is the work directory. */
+/** Run the installed bin (the launcher, through the npm .bin link). The default cwd is the packed fixture's empty cwd directory. */
 export function runBin(p: Packed, args: readonly string[], opts: { readonly cwd?: string; readonly env?: NodeJS.ProcessEnv } = {}): Run {
-  return run(p.bin, args, { cwd: opts.cwd ?? p.work, env: opts.env ?? binEnv(p) });
+  return run(p.bin, args, { cwd: opts.cwd ?? p.cwd, env: opts.env ?? binEnv(p) });
 }
 
 /** Run the installed bin through `sh`, with the given inherited umask ("027"): the shell sets it, then execs the bin. */
-export function runBinWithUmask(p: Packed, umask: string, args: readonly string[], opts: { readonly cwd: string; readonly env: NodeJS.ProcessEnv }): Run {
-  return run('sh', ['-c', 'umask "$1"; shift; exec "$@"', 'sh', umask, p.bin, ...args], opts);
+export function runBinWithUmask(
+  p: Packed,
+  umask: string,
+  args: readonly string[],
+  opts: { readonly cwd: string; readonly env: NodeJS.ProcessEnv },
+  command: readonly string[] = [p.bin],
+): Run {
+  return run('sh', ['-c', 'umask "$1"; shift; exec "$@"', 'sh', umask, ...command, ...args], opts);
 }
 
 /** Run the installed bundle under node --permission with the given extra flags (read grants), as a separate process. */
 export function runConfined(p: Packed, flags: readonly string[], args: readonly string[], opts: { readonly cwd: string; readonly env: NodeJS.ProcessEnv }): Run {
   return run(process.execPath, ['--permission', ...flags, p.entry, ...args], opts);
+}
+
+/**
+ * Run the installed bundle with node directly, with exactly these node flags (the launcher is not involved): the way to
+ * show what the bundle's own self-check does when it is started without it. Pass `--permission` yourself, or not.
+ */
+export function runDirect(p: Packed, nodeFlags: readonly string[], args: readonly string[], opts: { readonly cwd: string; readonly env: NodeJS.ProcessEnv }): Run {
+  return run(process.execPath, [...nodeFlags, p.entry, ...args], opts);
 }
 
 // --- a hermetic scenario, and proof that a run changed nothing -----------------------------------------------------

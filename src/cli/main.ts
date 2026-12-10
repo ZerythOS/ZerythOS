@@ -9,6 +9,8 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { type InlinedPackage, type NoticePaths, parseInlinedList } from './notices.ts';
 import { EXIT_FAIL, runCli } from './run.ts';
+import type { SelfCheckContext } from './selfcheck.ts';
+import { nodePhysicalFs, nodeProbeFs } from './startup.ts';
 import { VERSION } from '../version.ts';
 
 declare const ZERYTH_BUILD_INLINED: string | undefined;
@@ -26,6 +28,36 @@ function noticePaths(bundled: boolean): NoticePaths {
     license: join(root, 'LICENSE'),
     trademarks: join(root, 'TRADEMARKS.md'),
     thirdParty: bundled ? join(here, 'THIRD_PARTY_NOTICES') : join(root, 'THIRD_PARTY_NOTICES'),
+  };
+}
+
+/** The package directory: the one that holds dist/. Bundled: the parent of the directory this file is in. From source: the repository. */
+function installDir(bundled: boolean): string {
+  const here = dirname(fileURLToPath(import.meta.url));
+  return bundled ? resolve(here, '..') : resolve(here, '..', '..');
+}
+
+/** The cwd, or an empty string when the working directory is gone: the self-check refuses an empty one. */
+function currentDir(): string {
+  try {
+    return process.cwd();
+  } catch {
+    return '';
+  }
+}
+
+function selfcheckContext(bundled: boolean): SelfCheckContext {
+  return {
+    permission: process.permission,
+    execArgv: process.execArgv,
+    probeFs: nodeProbeFs,
+    pathFs: nodePhysicalFs,
+    cwd: currentDir(),
+    install: installDir(bundled),
+    nodeVersion: process.versions.node,
+    launchStripped: process.env['ZERYTH_LAUNCH_STRIPPED'],
+    pid: process.pid,
+    clock: () => process.hrtime.bigint(),
   };
 }
 
@@ -69,6 +101,7 @@ function main(): void {
     },
     version: { version: VERSION, paths: noticePaths(inlined !== undefined), inlined },
     isFile,
+    selfcheck: selfcheckContext(inlined !== undefined),
   });
 }
 

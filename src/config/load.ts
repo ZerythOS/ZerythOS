@@ -7,7 +7,7 @@ import { closeSync, constants, fstatSync, openSync, readSync } from 'node:fs';
 import { join } from 'node:path';
 import { LineCounter, type Node, isAlias, isMap, isPair, isScalar, isSeq, parseDocument, type YAMLError } from 'yaml';
 import { CONFIG_ISSUE_CODES, CONFIG_ISSUE_MESSAGES, type Config, type ConfigIssueCode, ConfigSchema } from './schema.ts';
-import { CONFIG_FILE_NAME, type ConfigEnv, resolveConfigRoot } from './paths.ts';
+import { CONFIG_FILE_NAME, type ConfigEnv, type PhysicalPath, resolveConfigRoot } from './paths.ts';
 
 /** Largest config file accepted (bytes). A real config is a few KiB. */
 export const MAX_CONFIG_BYTES = 256 * 1024;
@@ -249,13 +249,15 @@ export function parseConfigText(text: string): ConfigParse {
 export interface LoadConfigOptions {
   /** Environment to resolve the root from. Pass process.env. */
   readonly env: ConfigEnv;
+  /** The config root, already resolved to its physical form at startup. When given, the environment is not consulted for it. */
+  readonly root?: PhysicalPath;
   /** File access. Defaults to node:fs. */
   readonly fs?: ConfigFs;
 }
 
 /** Load the config from the root, or the defaults when there is no config.yaml. */
 export function loadConfig(opts: LoadConfigOptions): ConfigLoad {
-  const root = resolveConfigRoot(opts.env);
+  const root = opts.root === undefined ? resolveConfigRoot(opts.env) : { ok: true as const, root: opts.root };
   if (!root.ok) return { ok: false, issues: [{ path: '', code: 'root', message: root.error }] };
   const read = (opts.fs ?? nodeConfigFs).readRegularFile(join(root.root, CONFIG_FILE_NAME), MAX_CONFIG_BYTES);
   if (read.kind === 'error') return { ok: false, issues: [{ path: '', code: read.code, message: read.message }] };

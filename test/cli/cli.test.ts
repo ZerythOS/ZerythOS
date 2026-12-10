@@ -13,6 +13,7 @@ import { nodeConfigFs } from '../../src/config/index.ts';
 import { InlinedPackagesSchema, RESERVED_NOTICES, type VersionInfo, parseInlinedList, printable, sourceUrl, versionText } from '../../src/cli/notices.ts';
 import { COMMANDS, type CliContext, EXIT_FAIL, EXIT_OK, EXIT_USAGE, USAGE, asciiJson, runCli } from '../../src/cli/run.ts';
 import { VERSION } from '../../src/version.ts';
+import { fakePermission, fakeProbeFs, fakeSelfcheck, launcherSelfcheck, processEnv } from '../support/fake-permission.ts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -43,6 +44,7 @@ function ctx(argv: readonly string[], over: Partial<CliContext> = {}): { ctx: Cl
       io: { out: (t) => out.push(t), err: (t) => err.push(t) },
       version: INFO,
       isFile: () => true,
+      selfcheck: fakeSelfcheck(),
       ...over,
     },
   };
@@ -182,6 +184,9 @@ describe('runCli', () => {
       runtimeSource: 'xdg',
       umask: '0077',
       umaskInherited: '0022',
+      permission: 'on',
+      launcher: false,
+      mode: 'direct',
       markers: [],
       providers: [],
     });
@@ -329,7 +334,11 @@ describe('startup checks in runCli (T-3, T-6)', () => {
   it('config check prints the markers of the environment, in the table order, and the ca-file marker without the path', () => {
     configFile('net:\n  caFile: /etc/ssl/canary-ca.pem\n');
     chmodSync(join(process.env['XDG_CONFIG_HOME'] ?? '/nonexistent', 'zeryth'), 0o700);
-    const t = ctx(['config', 'check'], { presentNames: ['https_proxy', 'HTTPS_PROXY', 'SSL_CERT_FILE', 'ZZ\u001b[31m'] });
+    // SSL_CERT_FILE was in the environment of the launcher and removed by it: it arrives through ZERYTH_LAUNCH_STRIPPED.
+    const t = ctx(['config', 'check'], {
+      presentNames: ['https_proxy', 'HTTPS_PROXY', 'ZZ\u001b[31m'],
+      selfcheck: launcherSelfcheck(processEnv(), { launchStripped: 'SSL_CERT_FILE' }),
+    });
     expect(runCli(t.ctx)).toBe(EXIT_OK);
     const out = t.out.join('');
     expect(out).not.toContain('canary-ca');
@@ -339,5 +348,154 @@ describe('startup checks in runCli (T-3, T-6)', () => {
     expect(got.markers[1]?.message.startsWith('HTTPS_PROXY ')).toBe(true);
     expect(got.markers.every((m) => m.level === 'red')).toBe(true);
     expect(out).not.toContain('https_proxy');
+  });
+});
+
+// --- the dispatch cannot grow a branch that skips the startup checks -----------------------------------------
+
+/** Every call the startup checks could make, on one list: the root stat, the permission API, the probe file system, the config read. */
+function spies(over: { presentNames?: readonly string[] } = {}): { ctx: (argv: readonly string[]) => CliContext; calls: string[]; out: string[]; err: string[] } {
+  const calls: string[] = [];
+  const out: string[] = [];
+  const err: string[] = [];
+  const base = fakeSelfcheck();
+  const permission = fakePermission();
+  const probeFs = fakeProbeFs();
+  const selfcheck = {
+    ...base,
+    permission: {
+      has: (scope: string, reference?: string): boolean => {
+        calls.push('has:' + scope);
+        return permission.has(scope, reference);
+      },
+      drop: (scope: string): void => {
+        calls.push('drop:' + scope);
+        permission.drop(scope);
+      },
+    },
+    probeFs: {
+      createExclusive: (path: string): void => {
+        calls.push('probe');
+        probeFs.createExclusive(path);
+      },
+      unlink: (path: string): void => {
+        calls.push('unlink');
+        probeFs.unlink(path);
+      },
+    },
+  };
+  const configFs: ConfigFs = {
+    readRegularFile(path, max) {
+      calls.push('read');
+      return nodeConfigFs.readRegularFile(path, max);
+    },
+  };
+  return {
+    calls,
+    out,
+    err,
+    ctx: (argv) => ({
+      argv,
+      env: { HOME: process.env['HOME'], XDG_CONFIG_HOME: process.env['XDG_CONFIG_HOME'], XDG_DATA_HOME: process.env['XDG_DATA_HOME'], XDG_RUNTIME_DIR: process.env['XDG_RUNTIME_DIR'] },
+      presentNames: over.presentNames ?? [],
+      umask: { inherited: 0o022, current: 0o077 },
+      uid: process.getuid?.() ?? -1,
+      io: { out: (t) => out.push(t), err: (t) => err.push(t) },
+      version: INFO,
+      isFile: () => true,
+      rootFs: {
+        stat: () => {
+          calls.push('stat');
+          return { kind: 'error', code: 'EACCES' };
+        },
+      },
+      configFs,
+      selfcheck,
+    }),
+  };
+}
+
+function literalsOf(file: string): string[] {
+  const text = readFileSync(join(ROOT, 'src', 'cli', file), 'utf8');
+  const out: string[] = [];
+  for (const m of text.matchAll(/'((?:[^'\\\n]|\\.)*)'|"((?:[^"\\\n]|\\.)*)"/g)) out.push(m[1] ?? m[2] ?? '');
+  return out.filter((v) => /^-{0,2}[A-Za-z][A-Za-z0-9-]{0,23}$/.test(v));
+}
+
+describe('nothing but the four exempt shapes and the usage error gets past the startup checks', () => {
+  // The files that see argv. startup.ts, selfcheck.ts and doctor.ts are handed no argv at all (checked below), so their
+  // string literals cannot be what a branch in the dispatch compares with.
+  const ARGV_FILES = ['run.ts', 'main.ts', 'notices.ts'];
+
+  it('startup.ts, selfcheck.ts and doctor.ts never mention argv', () => {
+    for (const f of ['startup.ts', 'selfcheck.ts', 'doctor.ts']) expect(readFileSync(join(ROOT, 'src', 'cli', f), 'utf8'), f).not.toMatch(/\bargv\b/);
+  });
+
+  it('every argv of length 0 to 3 over every literal token of the dispatch files, the command words and two sentinels: only the exempt shapes pass, a command is refused, the rest is a usage error', () => {
+    const tokens = [...new Set([...ARGV_FILES.flatMap(literalsOf), ...COMMANDS.flatMap((c) => c.words), '', '--zq-sentinel-flag'])];
+    // The set may grow, but on purpose: the test is exhaustive, so its size is bounded.
+    expect(tokens.length, 'token count: ' + String(tokens.length)).toBeLessThanOrEqual(80);
+    const EXEMPT = new Set(['--version', '-V', '--help', '-h']);
+    const commands = new Set(COMMANDS.map((c) => c.words.join('\u0000')));
+    let runs = 0;
+    const check = (argv: string[]): void => {
+      runs += 1;
+      const s = spies({ presentNames: ['NODE_TLS_REJECT_UNAUTHORIZED'] });
+      const code = runCli(s.ctx(argv));
+      const exempt = argv.length === 1 && EXEMPT.has(argv[0] ?? '');
+      if (exempt) {
+        expect(code, argv.join(' ')).toBe(EXIT_OK);
+      } else if (commands.has(argv.join('\u0000'))) {
+        expect(code, argv.join(' ')).toBe(EXIT_FAIL);
+        expect(s.out.join(''), argv.join(' ')).toContain('env-refused');
+      } else {
+        expect(code, argv.join(' ')).toBe(EXIT_USAGE);
+      }
+      // A refused run reads no config file, and a usage error or an exempt shape touches nothing at all (next test).
+      expect(s.calls.filter((c) => c === 'read'), argv.join(' ')).toEqual([]);
+    };
+    check([]);
+    for (const a of tokens) {
+      check([a]);
+      for (const b of tokens) {
+        check([a, b]);
+        for (const c of tokens) check([a, b, c]);
+      }
+    }
+    expect(runs).toBeGreaterThan(tokens.length ** 3);
+  });
+
+  it('runCli returns only through version(ctx), the help EXIT_OK, runCommand(...) and the final EXIT_USAGE', () => {
+    const text = readFileSync(join(ROOT, 'src', 'cli', 'run.ts'), 'utf8');
+    const start = text.indexOf('export function runCli(ctx: CliContext): number {');
+    expect(start).toBeGreaterThan(-1);
+    const end = text.indexOf('\n}\n', start);
+    const body = text.slice(start, end);
+    const returns = [...body.matchAll(/\breturn\b[^;]*;/g)].map((m) => m[0]);
+    expect(returns).toEqual(['return version(ctx);', 'return EXIT_OK;', 'return runCommand(ctx, command);', 'return EXIT_USAGE;']);
+  });
+
+  it('on EXIT_USAGE stdout is empty, stderr starts with the fixed text, and the root stat, the permission API and the probe file system saw no call', () => {
+    for (const argv of [[], ['--versions'], ['config'], ['config', 'check', 'x'], ['doctor', 'x'], ['CONFIG', 'check'], ['--version', 'x'], ['\u001b[2J']]) {
+      const s = spies();
+      expect(runCli(s.ctx(argv)), argv.join(' ')).toBe(EXIT_USAGE);
+      expect(s.out, argv.join(' ')).toEqual([]);
+      const err = s.err.join('');
+      expect(err.startsWith('zeryth: no command given') || err.startsWith('zeryth: unknown command or option:'), argv.join(' ')).toBe(true);
+      expect(s.calls, argv.join(' ')).toEqual([]);
+    }
+    // The exempt shapes touch nothing either.
+    for (const argv of [['--version'], ['-V'], ['--help'], ['-h']]) {
+      const s = spies();
+      runCli(s.ctx(argv));
+      expect(s.calls, argv.join(' ')).toEqual([]);
+    }
+  });
+
+  it('doctor goes through runCommand: refused on a refused environment before anything is read, and it runs the drop', () => {
+    const refused = spies({ presentNames: ['NODE_USE_ENV_PROXY'] });
+    expect(runCli(refused.ctx(['doctor']))).toBe(EXIT_FAIL);
+    expect(refused.out.join('')).toContain('"command":"doctor"');
+    expect(refused.calls.filter((c) => c === 'read' || c.startsWith('drop:'))).toEqual([]);
   });
 });

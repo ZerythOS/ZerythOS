@@ -3,10 +3,10 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { PACK_FILES, isolatedNpmEnv, packCommand, packProblems } from './check-pack.mjs';
+import { LAUNCHER_MODE, PACK_FILES, isolatedNpmEnv, launcherProblems, packCommand, packProblems } from './check-pack.mjs';
 
-const PKG = { name: 'zerythos', version: '0.0.0', bin: { zeryth: 'dist/zeryth.mjs' } };
-const report = (files, over = {}) => [{ name: 'zerythos', version: '0.0.0', files: files.map((path) => ({ path })), bundled: [], ...over }];
+const PKG = { name: 'zerythos', version: '0.0.0', bin: { zeryth: 'bin/zeryth' } };
+const report = (files, over = {}) => [{ name: 'zerythos', version: '0.0.0', files: files.map((path) => ({ path, mode: path === 'bin/zeryth' ? LAUNCHER_MODE : 0o644 })), bundled: [], ...over }];
 
 test('the exact file list passes', () => {
   assert.deepEqual(packProblems(report(PACK_FILES), PKG), []);
@@ -29,10 +29,24 @@ test('bundled node_modules, a wrong name/version, a wrong bin and a malformed re
   assert.equal(packProblems(report(PACK_FILES, { bundled: ['zod'] }), PKG).length, 1);
   assert.equal(packProblems(report(PACK_FILES, { version: '9.9.9' }), PKG).length, 1);
   assert.equal(packProblems(report(PACK_FILES), { ...PKG, bin: { zeryth: 'dist/other.mjs' } }).length, 1);
-  assert.equal(packProblems(report(PACK_FILES), { ...PKG, bin: { zeryth: 'dist/zeryth.mjs', x: 'dist/zeryth.mjs' } }).length, 1);
+  assert.equal(packProblems(report(PACK_FILES), { ...PKG, bin: { zeryth: 'dist/zeryth.mjs' } }).length, 1, 'the bundle is no longer the bin: the launcher is');
+  assert.equal(packProblems(report(PACK_FILES), { ...PKG, bin: { zeryth: 'bin/zeryth', x: 'bin/zeryth' } }).length, 1);
   assert.equal(packProblems(report(PACK_FILES), { ...PKG, bin: undefined }).length, 1);
   assert.deepEqual(packProblems([], PKG), ['npm pack --json did not describe exactly one package']);
   assert.deepEqual(packProblems({}, PKG), ['npm pack --json did not describe exactly one package']);
+});
+
+test('the launcher is in the package and in the list, executable', () => {
+  assert.ok(PACK_FILES.includes('bin/zeryth'));
+  assert.deepEqual(packProblems(report(PACK_FILES.filter((f) => f !== 'bin/zeryth')), PKG), ['missing from the package: bin/zeryth']);
+  const withMode = (mode) => [{ ...report(PACK_FILES)[0], files: PACK_FILES.map((path) => ({ path, mode: path === 'bin/zeryth' ? mode : 0o644 })) }];
+  assert.deepEqual(packProblems(withMode(0o755), PKG), []);
+  for (const mode of [0o644, 0o700, 0o775, 0o777]) assert.equal(packProblems(withMode(mode), PKG).length, 1, mode.toString(8));
+});
+
+test('the launcher file must start with the sh shebang', () => {
+  assert.deepEqual(launcherProblems(Buffer.from('#!/bin/sh\n# SPDX\n')), []);
+  for (const first of ['#!/usr/bin/env node\n', '#!/bin/bash\n', '#!/bin/sh -e\n', '# no shebang\n', '\n#!/bin/sh\n', '']) assert.equal(launcherProblems(Buffer.from(first)).length, 1, JSON.stringify(first));
 });
 
 test('npm runs isolated: only PATH from the caller, private HOME/TMPDIR/cache, no user or global npmrc', () => {

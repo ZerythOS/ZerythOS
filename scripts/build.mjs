@@ -28,7 +28,10 @@
 // What the builtin allowlist covers, and what it does not (I1, A-24 for the shipped artifact; the lint covers
 // first-party source only). Every builtin the bundle imports with a static import or a literal require() must be in
 // ALLOWED_BUILTINS: a dependency (or a first-party module) that adds such an import of net, http, child_process, vm and
-// so on fails the build until the list is changed on purpose. Two cheap layers on top: esbuild is told that dynamic
+// so on fails the build until the list is changed on purpose. Since P1-02 the list is also per input (INPUT_BUILTINS): a
+// builtin that is allowed somewhere is not allowed everywhere. First-party source gets fs, path and url; the one file that
+// needs the temp directory (src/cli/selfcheck.ts) also gets os; the two virtual inputs that stand for yaml's require('process')
+// and require('buffer') get exactly those; inlined packages get none. The key is the exact input path, no glob. Two cheap layers on top: esbuild is told that dynamic
 // import() is unsupported, so a non-literal import() becomes a dynamic require shim and fails the build; and
 // process.getBuiltinModule, process.binding, process._linkedBinding, process.execve and process.dlopen are defined as
 // undefined (each reaches child processes or native code without any import), and any mention of those names, of
@@ -49,7 +52,7 @@
 // Usage: node scripts/build.mjs [--outdir <dir>] [--no-smoke]   (default outdir: <repo>/dist)
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { builtinModules, createRequire } from 'node:module';
 import { dirname, join, relative, resolve, sep } from 'node:path';
@@ -65,8 +68,16 @@ export const NOTICES_NAME = 'THIRD_PARTY_NOTICES';
 export const MIN_BUNDLE_BYTES = 100 * 1024;
 export const BANNER = '#!/usr/bin/env node\n// SPDX-License-Identifier: AGPL-3.0-or-later\n// SPDX-FileCopyrightText: 2026 The ZerythOS contributors';
 const VIRTUAL_NS = 'zeryth-builtin';
-// Builtins the bundle may import (bare names). Today: the CLI's own fs/path/url and yaml's process/buffer.
-export const ALLOWED_BUILTINS = ['buffer', 'fs', 'path', 'process', 'url'];
+// Builtins the bundle may import (bare names): the union of the per-input lists below.
+export const ALLOWED_BUILTINS = ['buffer', 'fs', 'os', 'path', 'process', 'url'];
+// What each kind of input may import. First-party source by default; an entry here is a decision, made in the PR that adds
+// the zone (sqlite with the ledger, net with the provider client), never a loosening of the default.
+export const FIRST_PARTY_BUILTINS = ['fs', 'path', 'url'];
+export const INPUT_BUILTINS = {
+  'src/cli/selfcheck.ts': [...FIRST_PARTY_BUILTINS, 'os'],
+  [VIRTUAL_NS + ':process']: ['process'],
+  [VIRTUAL_NS + ':buffer']: ['buffer'],
+};
 // process members that reach child processes, native code or other builtins without an import: compiled out.
 export const UNDEFINED_PROCESS_MEMBERS = ['getBuiltinModule', 'binding', '_linkedBinding', 'execve', 'dlopen'];
 // Names that must not appear in the bundle at all (word-boundary match; the clean bundle has no hit), with the reason.
@@ -85,6 +96,27 @@ const BUILTINS = new Set(builtinModules.filter((m) => !m.startsWith('_')));
 export function builtinName(spec) {
   const bare = spec.startsWith('node:') ? spec.slice(5) : spec;
   return BUILTINS.has(bare) ? bare : undefined;
+}
+
+// The builtins one input may import: its exact entry in INPUT_BUILTINS, else none for an inlined package or an unknown
+// virtual module, else the first-party default.
+export function allowedBuiltins(input) {
+  if (Object.hasOwn(INPUT_BUILTINS, input)) return INPUT_BUILTINS[input];
+  if (input.startsWith(VIRTUAL_NS + ':') || packageOfInput(input) !== undefined) return [];
+  return FIRST_PARTY_BUILTINS;
+}
+
+// Every external builtin import of every input against that input's list. `inputs` is the metafile's `inputs`.
+export function checkInputBuiltins(inputs) {
+  for (const [input, meta] of Object.entries(inputs)) {
+    const allowed = allowedBuiltins(input);
+    for (const imp of meta.imports ?? []) {
+      // `<runtime>` is how esbuild records an import() whose argument it cannot see: checkBundle refuses the shim it becomes.
+      if (imp.external !== true || imp.path === '<runtime>') continue;
+      const name = builtinName(imp.path) ?? imp.path;
+      if (!allowed.includes(name)) fail(input + ' imports ' + name + ', which is not allowed for that input (allowed: ' + (allowed.join(', ') || 'none') + ')');
+    }
+  }
 }
 const LICENCE_FILES = ['LICENSE', 'LICENSE.md', 'LICENSE.txt', 'LICENCE', 'LICENCE.md', 'LICENCE.txt', 'COPYING'];
 // The first-party modules the bundle must contain (a subset: the metafile check fails if any is missing).
@@ -289,10 +321,12 @@ export function checkSmokeConfig(c) {
 }
 
 // Node's permission model for running the bundle: read access to the bundle's directory, the two notice files it looks
-// for next to it, and the temp config root; nothing else (no network, child processes, workers, addons or writes).
-export function permissionArgs(outfile, configRoot) {
+// for next to it, and the temp directory that holds the smoke run's home, config root and working directory; nothing else
+// (no network, child processes, workers, addons or writes). This is a direct run, not the launcher's: the bundle's own
+// self-check accepts it because no write grant is wider than the launcher's.
+export function permissionArgs(outfile, readRoot) {
   const pkgDir = resolve(dirname(outfile), '..');
-  return ['--permission', '--allow-fs-read=' + dirname(outfile), '--allow-fs-read=' + join(pkgDir, 'LICENSE'), '--allow-fs-read=' + join(pkgDir, 'TRADEMARKS.md'), '--allow-fs-read=' + configRoot];
+  return ['--permission', '--allow-fs-read=' + dirname(outfile), '--allow-fs-read=' + join(pkgDir, 'LICENSE'), '--allow-fs-read=' + join(pkgDir, 'TRADEMARKS.md'), '--allow-fs-read=' + readRoot];
 }
 
 // Runs the bundle twice under the permission model: `--version` (version line, the compiled-in notice list) and
@@ -300,8 +334,19 @@ export function permissionArgs(outfile, configRoot) {
 function smokeRun(outfile, inPlace, version, inlined) {
   const tmpRoot = realpathSync(mkdtempSync(join(tmpdir(), 'zeryth-build-smoke-')));
   try {
-    const env = { PATH: process.env.PATH ?? '', HOME: tmpRoot, XDG_CONFIG_HOME: tmpRoot };
-    const node = (args) => spawnSync(process.execPath, [...permissionArgs(outfile, tmpRoot), outfile, ...args], { encoding: 'utf8', timeout: 30_000, cwd: tmpRoot, env });
+    // The home, the config directory and the working directory are three directories of their own: the working directory
+    // may not be the home directory or hold a root. The bundle is run from a copy in a package directory of its own next
+    // to them (with the notice files it looks for): its self-check refuses an installation that contains a write root, and
+    // the real dist/ may sit in a tree that contains the temp directory (the e2e work directory is under <repo>/.tmp).
+    for (const d of ['home', 'config', 'cwd']) mkdirSync(join(tmpRoot, d), { mode: 0o700 });
+    const pkgDir = resolve(dirname(outfile), '..');
+    const bundle = join(tmpRoot, 'pkg', 'dist', BIN_NAME);
+    mkdirSync(dirname(bundle), { recursive: true });
+    copyFileSync(outfile, bundle);
+    copyFileSync(join(dirname(outfile), NOTICES_NAME), join(dirname(bundle), NOTICES_NAME));
+    if (inPlace) for (const f of ['LICENSE', 'TRADEMARKS.md']) copyFileSync(join(pkgDir, f), join(tmpRoot, 'pkg', f));
+    const env = { PATH: process.env.PATH ?? '', HOME: join(tmpRoot, 'home'), XDG_CONFIG_HOME: join(tmpRoot, 'config') };
+    const node = (args) => spawnSync(process.execPath, [...permissionArgs(bundle, tmpRoot), bundle, ...args], { encoding: 'utf8', timeout: 30_000, cwd: join(tmpRoot, 'cwd'), env });
     const first = checkSmokeVersion(node(['--version']), { inPlace, version, inlined });
     checkSmokeConfig(node(['config', 'check']));
     return first + '; config check ok (both under --permission, read-only)';
@@ -338,7 +383,8 @@ export function clearOutdir(outdir, root) {
 // the output entry in the metafile, the bytes on disk against the metafile and the size floor, the banner, the builtin
 // allowlist, no dynamic require shim, no getBuiltinModule/binding/execve/dlopen/fetch/WebSocket, no absolute build path, the notice list replaced. Returns the
 // sorted builtins the bundle imports.
-export function checkBundle({ bytes, outMeta, outRel, firstParty, root }) {
+export function checkBundle({ bytes, outMeta, outRel, firstParty, root, inputs }) {
+  if (inputs === undefined || inputs === null || typeof inputs !== 'object') fail('checkBundle needs the metafile inputs (the per-input builtin check cannot be skipped)');
   for (const f of REQUIRED_FIRST_PARTY) if (!firstParty.includes(f)) fail('bundle is missing first-party module ' + f);
   if (outMeta === undefined || outMeta.entryPoint !== ENTRY) fail('metafile has no output ' + outRel + ' for ' + ENTRY);
   if (bytes.length !== outMeta.bytes) fail('bundle on disk is ' + String(bytes.length) + ' bytes, metafile says ' + String(outMeta.bytes));
@@ -348,6 +394,7 @@ export function checkBundle({ bytes, outMeta, outRel, firstParty, root }) {
   const builtins = [...new Set((outMeta.imports ?? []).filter((i) => i.external === true).map((i) => builtinName(i.path) ?? i.path))].sort();
   const stray = builtins.filter((m) => !ALLOWED_BUILTINS.includes(m));
   if (stray.length > 0) fail('bundle imports modules outside ALLOWED_BUILTINS: ' + stray.join(', '));
+  checkInputBuiltins(inputs);
   if (code.includes('Dynamic require of')) fail('bundle contains a dynamic require shim (a CommonJS require or a non-literal import() the allowlist cannot see)');
   if (code.includes('getBuiltinModule')) fail('bundle mentions getBuiltinModule (a builtin loaded without an import, past the allowlist)');
   for (const name of FORBIDDEN_NAMES) {
@@ -384,7 +431,7 @@ export async function build({ root = ROOT, outdir = join(ROOT, 'dist'), smoke = 
   const outRel = posix(relative(root, outfile));
   if (!existsSync(outfile)) fail('esbuild did not write ' + outfile);
   const bytes = readFileSync(outfile);
-  const builtins = checkBundle({ bytes, outMeta: result.metafile.outputs[outRel], outRel, firstParty: again.firstParty, root });
+  const builtins = checkBundle({ bytes, outMeta: result.metafile.outputs[outRel], outRel, firstParty: again.firstParty, root, inputs: result.metafile.inputs });
 
   const base = readFileSync(join(root, 'THIRD_PARTY_NOTICES'), 'utf8');
   assertPlainText('THIRD_PARTY_NOTICES', base);

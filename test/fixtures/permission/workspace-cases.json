@@ -1,0 +1,32 @@
+{
+  "tokens": "{dir} {home} {homeParent} {tmp} {tmpSub} {xdgConfig} {xdgData} {xdgRuntime} {config} {data} {runtime} {cwd} {inst} are filled in per world; a launcher test and a unit test read this one file",
+  "cases": [
+    { "id": "plain", "ws": "{cwd}", "expect": "ok" },
+    { "id": "under-tmp", "ws": "{tmpSub}", "expect": "ok" },
+    { "id": "root-of-fs", "ws": "/", "expect": "workspace-refused" },
+    { "id": "home", "ws": "{home}", "expect": "workspace-refused" },
+    { "id": "home-parent", "ws": "{homeParent}", "expect": "workspace-refused" },
+    { "id": "tmp-itself", "ws": "{tmp}", "expect": "workspace-refused" },
+    { "id": "is-config-root", "ws": "{config}", "expect": "workspace-refused" },
+    { "id": "is-data-root", "ws": "{data}", "expect": "workspace-refused" },
+    { "id": "is-runtime-root", "ws": "{runtime}", "expect": "workspace-refused" },
+    { "id": "inside-data-root", "ws": "{data}/project", "expect": "workspace-refused" },
+    { "id": "inside-config-root", "ws": "{config}/project", "expect": "workspace-refused" },
+    { "id": "contains-config-root", "ws": "{xdgConfig}", "expect": "workspace-refused" },
+    { "id": "contains-data-root", "ws": "{xdgData}", "expect": "workspace-refused" },
+    { "id": "contains-runtime-root", "ws": "{xdgRuntime}", "expect": "workspace-refused" },
+    { "id": "install-inside-workspace", "ws": "{dir}/project", "install": "{dir}/project/node_modules/zerythos", "expect": "install-writable" },
+    { "id": "install-is-workspace", "ws": "{dir}/project", "install": "{dir}/project", "expect": "install-writable" },
+    { "id": "install-contains-workspace", "ws": "{dir}/project/sub", "install": "{dir}/project", "expect": "install-writable" },
+    { "id": "install-inside-data-root", "ws": "{cwd}", "install": "{data}/pkg", "expect": "install-writable" },
+    { "id": "install-inside-config-root", "ws": "{cwd}", "install": "{config}/pkg", "expect": "install-writable" },
+    { "id": "install-inside-runtime-root", "ws": "{cwd}", "install": "{runtime}/pkg", "expect": "install-writable" },
+    { "id": "install-elsewhere", "ws": "{cwd}", "install": "{dir}/elsewhere/pkg", "expect": "ok" },
+    { "id": "same-xdg-dir-for-config-and-data", "ws": "{cwd}", "env": { "XDG_CONFIG_HOME": "{dir}/shared", "XDG_DATA_HOME": "{dir}/shared" }, "expect": "roots-overlap" },
+    { "id": "runtime-inside-config", "ws": "{cwd}", "env": { "XDG_RUNTIME_DIR": "{xdgConfig}/zeryth/rt" }, "expect": "roots-overlap" },
+    { "id": "runtime-inside-data", "ws": "{cwd}", "env": { "XDG_RUNTIME_DIR": "{xdgData}/zeryth/rt" }, "expect": "roots-overlap" },
+    { "id": "runtime-is-data", "ws": "{cwd}", "env": { "XDG_RUNTIME_DIR": "{xdgData}" }, "expect": "roots-overlap" },
+    { "id": "data-inside-config", "ws": "{cwd}", "env": { "XDG_DATA_HOME": "{xdgConfig}/zeryth/d" }, "expect": "roots-overlap" },
+    { "id": "runtime-unset-is-data-run", "ws": "{cwd}", "env": { "XDG_RUNTIME_DIR": null }, "expect": "ok" }
+  ]
+}

@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 The ZerythOS contributors
-// The `zeryth` command line: --version with the notices, --help, and `config check`. No module-level state, no
-// process access: main.ts passes argv, the environment, output sinks and a file-existence probe, and gets an exit code.
-// Nothing here opens a network connection (there is no src/net/ yet; I1).
+// The `zeryth` command line: --version with the notices, --help, `config check` and `doctor`. No module-level state, no
+// process access: main.ts passes argv, the environment, output sinks, the permission API and a file-existence probe, and
+// gets an exit code. Nothing here opens a network connection (there is no src/net/ yet; I1).
 //
-// Startup (P1-01): --version, --help and the usage error print fixed text and touch nothing. Every other command is
-// run only through runCommand(), which needs the StartupOk of the environment and root checks (startup.ts), so a
-// command added to COMMANDS cannot skip them.
+// Startup: --version, --help and the usage error print fixed text and touch nothing. Every other command is run only
+// through runCommand(), which needs the StartupOk of the environment, self-check and root checks (startup.ts) and then
+// drops the scopes the command does not need (selfcheck.ts) before the command reads anything, so a command added to
+// COMMANDS cannot skip either step.
 import { type ConfigEnv, type ConfigFs, type ConfigIssue, loadConfig } from '../config/index.ts';
+import { buildDoctor } from './doctor.ts';
 import { type VersionInfo, printable, versionText } from './notices.ts';
+import { type DropEntry, type DropScope, type SelfCheckContext, dropFor } from './selfcheck.ts';
 import { type Marker, type RootFs, StartupOk, nodeRootFs } from './startup.ts';
 
 export interface CliIo {
@@ -31,6 +34,8 @@ export interface CliContext {
   /** File access for the root checks and for the config file. Default: node:fs. Tests inject spies. */
   readonly rootFs?: RootFs;
   readonly configFs?: ConfigFs;
+  /** The permission API, the node arguments, the probe file system and the rest the self-check needs. Required: no command runs without it. */
+  readonly selfcheck: SelfCheckContext;
 }
 
 export const EXIT_OK = 0;
@@ -45,6 +50,7 @@ export const USAGE = [
   '  -V, --version    print the version, the licence and the third-party notices',
   '  -h, --help       print this help',
   '  config check     load and validate the config file; print a JSON summary',
+  '  doctor           print what the permission model and the launcher did on this run (JSON)',
   '',
   'Pre-alpha (P0): the engine and the terminal UI are not built yet.',
   '',
@@ -68,10 +74,16 @@ function maskText(mask: number): string {
   return '0' + (mask & 0o777).toString(8).padStart(3, '0');
 }
 
+/** What a command's drop step did, for the commands that report it. */
+export interface Dropped {
+  readonly entries: readonly DropEntry[];
+  readonly notes: readonly string[];
+}
+
 const CA_FILE_MARKER: Marker = { id: 'ca-file', level: 'red', message: 'net.caFile is set: that CA file is trusted in addition to the bundled roots (path not shown)' };
 
 function configCheck(ctx: CliContext, started: StartupOk): number {
-  const r = loadConfig(ctx.configFs === undefined ? { env: ctx.env } : { env: ctx.env, fs: ctx.configFs });
+  const r = loadConfig(ctx.configFs === undefined ? { env: ctx.env, root: started.configRoot } : { env: ctx.env, root: started.configRoot, fs: ctx.configFs });
   if (!r.ok) {
     ctx.io.out(asciiJson({ ok: false, command: 'config check', issues: r.issues }) + '\n');
     return EXIT_FAIL;
@@ -90,6 +102,9 @@ function configCheck(ctx: CliContext, started: StartupOk): number {
       runtimeSource: started.runtimeSource,
       umask: maskText(ctx.umask.current),
       umaskInherited: maskText(ctx.umask.inherited),
+      permission: started.permission.state,
+      launcher: started.permission.launcher,
+      mode: started.permission.mode,
       markers,
       providers,
     }) + '\n',
@@ -97,11 +112,23 @@ function configCheck(ctx: CliContext, started: StartupOk): number {
   return EXIT_OK;
 }
 
+function doctor(ctx: CliContext, started: StartupOk, dropped: Dropped): number {
+  const r = buildDoctor({ version: ctx.version.version, nodeVersion: ctx.selfcheck.nodeVersion, started, dropped, selfcheck: ctx.selfcheck });
+  if (!r.ok) {
+    ctx.io.out(asciiJson({ ok: false, command: 'doctor', issues: r.issues }) + '\n');
+    return EXIT_FAIL;
+  }
+  ctx.io.out(asciiJson(r.report) + '\n');
+  return EXIT_OK;
+}
+
 /** A command that needs the startup checks. Its handler can only be reached through runCommand(). */
 export interface Command {
   /** The whole argv, e.g. ['config', 'check']. */
   readonly words: readonly string[];
-  readonly run: (ctx: CliContext, started: StartupOk) => number;
+  /** The scopes the command gives up before it reads or parses anything. Required: a command that needs all three says so with []. */
+  readonly drop: readonly DropScope[];
+  readonly run: (ctx: CliContext, started: StartupOk, dropped: Dropped) => number;
   /** How a refusal is reported for this command. */
   readonly refuse: (ctx: CliContext, issues: readonly ConfigIssue[]) => number;
 }
@@ -119,25 +146,43 @@ function refuseAsJson(command: string): Command['refuse'] {
   };
 }
 
-export const COMMANDS: readonly Command[] = [{ words: ['config', 'check'], run: configCheck, refuse: refuseAsJson('config check') }];
+/** Read-only commands give up the network, child processes and every write grant before they parse a file (C-L.5). */
+const READ_ONLY: readonly DropScope[] = ['net', 'child', 'fs.write'];
+
+export const COMMANDS: readonly Command[] = [
+  { words: ['config', 'check'], drop: READ_ONLY, run: configCheck, refuse: refuseAsJson('config check') },
+  { words: ['doctor'], drop: READ_ONLY, run: doctor, refuse: refuseAsJson('doctor') },
+];
+
+/** The one-argument shapes that print fixed text and touch nothing. bin/zeryth lists the same four; a test compares them. */
+export const EXEMPT_VERSION: readonly string[] = ['--version', '-V'];
+export const EXEMPT_HELP: readonly string[] = ['--help', '-h'];
+
+function isOneOf(value: string | undefined, list: readonly string[]): boolean {
+  return value !== undefined && list.includes(value);
+}
 
 function sameWords(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((w, i) => w === b[i]);
 }
 
-/** Startup, then the command: the one way a handler is called. */
+/** Startup, then the drop, then the command: the one way a handler is called. */
 function runCommand(ctx: CliContext, command: Command): number {
-  const started = StartupOk.check({ env: ctx.env, presentNames: ctx.presentNames, fs: ctx.rootFs ?? nodeRootFs, uid: ctx.uid });
+  const started = StartupOk.check({ env: ctx.env, presentNames: ctx.presentNames, fs: ctx.rootFs ?? nodeRootFs, uid: ctx.uid, selfcheck: ctx.selfcheck });
   if (!started.ok) return command.refuse(ctx, started.issues);
-  return command.run(ctx, started.value);
+  const permission = ctx.selfcheck.permission;
+  if (permission === undefined) return command.refuse(ctx, [{ path: 'permission', code: 'permission-off', message: "Node's permission model is not on: start zeryth through the launcher" }]);
+  const dropped = dropFor(command.drop, permission, started.value.roots, started.value.permission.mode);
+  if (!dropped.ok) return command.refuse(ctx, dropped.issues);
+  return command.run(ctx, started.value, dropped);
 }
 
 export function runCli(ctx: CliContext): number {
   const args = ctx.argv;
   const [first] = args;
   // The exempt shapes (Q2): exactly one argument, one of these four. They print fixed text and read no root.
-  if (args.length === 1 && (first === '--version' || first === '-V')) return version(ctx);
-  if (args.length === 1 && (first === '--help' || first === '-h')) {
+  if (args.length === 1 && isOneOf(first, EXEMPT_VERSION)) return version(ctx);
+  if (args.length === 1 && isOneOf(first, EXEMPT_HELP)) {
     ctx.io.out(USAGE);
     return EXIT_OK;
   }

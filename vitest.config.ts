@@ -7,6 +7,8 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   test: {
     include: ['test/**/*.test.ts'],
+    // The security job (test/security/vitest.config.ts) runs these, on the pinned Node release and the packed binary.
+    exclude: ['**/node_modules/**', 'test/security/**'],
     globalSetup: ['./test/setup/global-setup.ts'],
     setupFiles: ['./test/setup/setup.ts'],
     // Child processes, not worker threads: process.chdir() works and a crash stays contained.

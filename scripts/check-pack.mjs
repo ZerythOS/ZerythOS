@@ -14,7 +14,10 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-export const PACK_FILES = ['LICENSE', 'README.md', 'TRADEMARKS.md', 'dist/THIRD_PARTY_NOTICES', 'dist/zeryth.mjs', 'package.json'];
+export const PACK_FILES = ['LICENSE', 'README.md', 'TRADEMARKS.md', 'bin/zeryth', 'dist/THIRD_PARTY_NOTICES', 'dist/zeryth.mjs', 'package.json'];
+// The launcher is the installed entry: the packed file is executable and starts with this shebang line.
+export const LAUNCHER_MODE = 0o755;
+export const LAUNCHER_SHEBANG = '#!/bin/sh';
 
 // The environment npm runs with, everything under `work` (a fresh private directory).
 export function isolatedNpmEnv(work, path = process.env.PATH ?? '') {
@@ -41,8 +44,16 @@ export function packProblems(report, pkg) {
   for (const f of PACK_FILES) if (!files.includes(f)) problems.push('missing from the package: ' + f + (f.startsWith('dist/') ? ' (run npm run build first)' : ''));
   for (const f of files) if (!PACK_FILES.includes(f)) problems.push('unexpected file in the package: ' + f);
   if (JSON.stringify(r.bundled ?? []) !== '[]') problems.push('the package bundles node_modules: ' + JSON.stringify(r.bundled));
-  if (pkg.bin?.zeryth !== 'dist/zeryth.mjs' || Object.keys(pkg.bin ?? {}).length !== 1) problems.push('package.json bin must be exactly { "zeryth": "dist/zeryth.mjs" }');
+  if (pkg.bin?.zeryth !== 'bin/zeryth' || Object.keys(pkg.bin ?? {}).length !== 1) problems.push('package.json bin must be exactly { "zeryth": "bin/zeryth" }');
+  const launcher = Array.isArray(r.files) ? r.files.find((f) => f.path === 'bin/zeryth') : undefined;
+  if (launcher !== undefined && launcher.mode !== LAUNCHER_MODE) problems.push('the packed launcher has mode ' + (typeof launcher.mode === 'number' ? launcher.mode.toString(8) : String(launcher.mode)) + ', expected ' + LAUNCHER_MODE.toString(8));
   return problems;
+}
+
+// The launcher file itself: it starts with the shebang line and is not a script for another interpreter.
+export function launcherProblems(bytes) {
+  const first = bytes.toString('utf8', 0, Math.min(bytes.length, 64)).split('\n')[0];
+  return first === LAUNCHER_SHEBANG ? [] : ['bin/zeryth must start with ' + LAUNCHER_SHEBANG + ', it starts with ' + JSON.stringify(first)];
 }
 
 // The npm invocation, in one place so the test can pin it: no scripts, no tarball written, isolated environment.
@@ -72,7 +83,7 @@ function main() {
     console.error('check-pack: FAIL npm pack --json printed no JSON');
     process.exit(1);
   }
-  const problems = packProblems(report, pkg);
+  const problems = [...packProblems(report, pkg), ...launcherProblems(readFileSync(join(ROOT, 'bin', 'zeryth')))];
   if (problems.length > 0) {
     for (const p of problems) console.error('check-pack: FAIL ' + p);
     process.exit(1);

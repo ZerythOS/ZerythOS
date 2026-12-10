@@ -4,10 +4,19 @@
 // binary can only reach through /root (test/security/A-17a-root-modes.e2e.ts has the binary cases).
 import fc from 'fast-check';
 import { describe, expect, it, vi } from 'vitest';
+import { resolveRoots } from '../../src/cli/selfcheck.ts';
 import { type RootFs, type RootStat, inspectRoots } from '../../src/cli/startup.ts';
-import { resolveConfigRoot, resolveDataRoot, resolveRuntimeRoot } from '../../src/config/index.ts';
+import { type ConfigEnv, type PhysicalFs, resolveConfigRoot, resolveDataRoot, resolveRuntimeRoot } from '../../src/config/index.ts';
+import { identityPathFs } from '../support/fake-permission.ts';
 
 const UID = 1000;
+
+/** Resolve the roots of `env` to physical paths (every path its own physical path), then inspect them: the order startup uses. */
+function inspectEnv(env: ConfigEnv, fs: RootFs, uid: number): ReturnType<typeof inspectRoots> {
+  const resolved = resolveRoots(env, { pathFs: identityPathFs, cwd: '/fake/workspace', install: '/fake/install' });
+  if (!resolved.ok) return { ok: false, issues: resolved.issues };
+  return inspectRoots(resolved.roots, fs, uid);
+}
 
 describe('resolveDataRoot', () => {
   it('uses $XDG_DATA_HOME/zeryth when set', () => {
@@ -103,7 +112,7 @@ describe('inspectRoots', () => {
         for (const [which, path, env] of roots) {
           const table: Record<string, RootStat> = { [path]: dir(mode) };
           if (env === ENV_XDG) table[PATHS.base] = dir(0o700);
-          const r = inspectRoots(env, fakeFs(table), UID);
+          const r = inspectEnv(env, fakeFs(table), UID);
           const refuse = (mode & 0o022) !== 0;
           if (refuse) {
             expect(r.ok).toBe(false);
@@ -121,13 +130,11 @@ describe('inspectRoots', () => {
     );
   });
 
-  it('a clean 0700 set: ok, only the runtime-fallback marker, resolved roots returned', () => {
+  it('a clean 0700 set: ok, only the runtime-fallback marker', () => {
     const fs = fakeFs({ [PATHS.config]: dir(0o700), [PATHS.data]: dir(0o700), [PATHS.runtime]: dir(0o700) });
-    const r = inspectRoots(ENV_FALLBACK, fs, UID);
+    const r = inspectEnv(ENV_FALLBACK, fs, UID);
     expect(r).toEqual({
       ok: true,
-      dataRoot: PATHS.data,
-      runtimeRoot: PATHS.runtime,
       runtimeSource: 'data-run',
       markers: [{ id: 'runtime-fallback', level: 'red', message: expect.stringContaining('XDG_RUNTIME_DIR is not set') as unknown }],
     });
@@ -135,7 +142,7 @@ describe('inspectRoots', () => {
 
   it('roots that do not exist are fine, and only the roots themselves are stat-ed (not their parents)', () => {
     const fs = fakeFs({});
-    const r = inspectRoots(ENV_FALLBACK, fs, UID);
+    const r = inspectEnv(ENV_FALLBACK, fs, UID);
     expect(r.ok).toBe(true);
     expect(fs.statted).toEqual([PATHS.config, PATHS.data, PATHS.runtime]);
   });
@@ -149,27 +156,27 @@ describe('inspectRoots', () => {
     ] as const) {
       const table: Record<string, RootStat> = { [path]: dir(0o700, 0) };
       if (env === ENV_XDG) table[PATHS.base] = dir(0o700);
-      const r = inspectRoots(env, fakeFs(table), UID);
+      const r = inspectEnv(env, fakeFs(table), UID);
       expect(r, which).toMatchObject({ ok: false, issues: [{ path: 'roots.' + which, code: 'root-owner' }] });
     }
   });
 
   it('not a directory: root-not-dir', () => {
-    const r = inspectRoots(ENV_FALLBACK, fakeFs({ [PATHS.data]: { kind: 'ok', isDirectory: false, uid: UID, mode: 0o100600 } }), UID);
+    const r = inspectEnv(ENV_FALLBACK, fakeFs({ [PATHS.data]: { kind: 'ok', isDirectory: false, uid: UID, mode: 0o100600 } }), UID);
     expect(r).toMatchObject({ ok: false, issues: [{ path: 'roots.data', code: 'root-not-dir' }] });
   });
 
   it('EACCES, ERR_ACCESS_DENIED and ELOOP fail closed as root-unreadable; ENOENT and ENOTDIR (missing) are fine', () => {
     for (const code of ['EACCES', 'ERR_ACCESS_DENIED', 'ELOOP', 'EIO']) {
-      const r = inspectRoots(ENV_FALLBACK, fakeFs({ [PATHS.data]: { kind: 'error', code } }), UID);
+      const r = inspectEnv(ENV_FALLBACK, fakeFs({ [PATHS.data]: { kind: 'error', code } }), UID);
       expect(r, code).toMatchObject({ ok: false, issues: [{ path: 'roots.data', code: 'root-unreadable' }] });
       expect(JSON.stringify(r)).toContain(code);
     }
-    expect(inspectRoots(ENV_FALLBACK, fakeFs({ [PATHS.data]: { kind: 'missing' } }), UID).ok).toBe(true);
+    expect(inspectEnv(ENV_FALLBACK, fakeFs({ [PATHS.data]: { kind: 'missing' } }), UID).ok).toBe(true);
   });
 
   it('all roots are inspected and every refusal reported', () => {
-    const r = inspectRoots(ENV_FALLBACK, fakeFs({ [PATHS.config]: dir(0o777), [PATHS.data]: dir(0o700, 0), [PATHS.runtime]: dir(0o770) }), UID);
+    const r = inspectEnv(ENV_FALLBACK, fakeFs({ [PATHS.config]: dir(0o777), [PATHS.data]: dir(0o700, 0), [PATHS.runtime]: dir(0o770) }), UID);
     expect(r).toMatchObject({
       ok: false,
       issues: [
@@ -181,7 +188,7 @@ describe('inspectRoots', () => {
   });
 
   it('the refusal text names the mode class and the root, and carries no path', () => {
-    const r = inspectRoots(ENV_FALLBACK, fakeFs({ [PATHS.config]: dir(0o777) }), UID);
+    const r = inspectEnv(ENV_FALLBACK, fakeFs({ [PATHS.config]: dir(0o777) }), UID);
     if (r.ok) throw new Error('expected a refusal');
     expect(r.issues[0]?.message).toContain('config root is writable by group or others (mode 0777)');
     expect(JSON.stringify(r)).not.toContain('/c');
@@ -189,7 +196,7 @@ describe('inspectRoots', () => {
 
   it('no root resolvable: the config root keeps the loader code, the data root is root-invalid, nothing is stat-ed', () => {
     const fs = fakeFs({});
-    const r = inspectRoots({}, fs, UID);
+    const r = inspectEnv({}, fs, UID);
     expect(r).toMatchObject({ ok: false, issues: [{ path: '', code: 'root' }, { path: 'roots.data', code: 'root-invalid' }] });
     expect(fs.statted).toEqual([]);
     expect(resolveConfigRoot({}).ok).toBe(false);
@@ -205,8 +212,8 @@ describe('inspectRoots with XDG_RUNTIME_DIR set (D6: unsafe means refuse, never 
   };
 
   it('a 0700 user-owned base: ok, source xdg, runtime root <base>/zeryth, no fallback marker', () => {
-    const r = inspectRoots(ENV_XDG, xdgFs(dir(0o700)), UID);
-    expect(r).toMatchObject({ ok: true, runtimeRoot: PATHS.runtimeXdg, runtimeSource: 'xdg', markers: [] });
+    const r = inspectEnv(ENV_XDG, xdgFs(dir(0o700)), UID);
+    expect(r).toMatchObject({ ok: true, runtimeSource: 'xdg', markers: [] });
   });
 
   it('unsafe base variants are runtime-unsafe: foreign owner, 0755, sticky 1777, not a dir, missing', () => {
@@ -222,37 +229,95 @@ describe('inspectRoots with XDG_RUNTIME_DIR set (D6: unsafe means refuse, never 
       ['ENOTDIR', { kind: 'missing' }],
     ];
     for (const [name, base] of variants) {
-      const r = inspectRoots(ENV_XDG, xdgFs(base), UID);
+      const r = inspectEnv(ENV_XDG, xdgFs(base), UID);
       expect(r, name).toMatchObject({ ok: false, issues: [{ path: 'roots.runtime', code: 'runtime-unsafe' }] });
       if (!r.ok) expect(r.issues[0]?.message).toContain('fix or unset XDG_RUNTIME_DIR');
     }
   });
 
   it('a base that cannot be inspected fails closed (root-unreadable)', () => {
-    expect(inspectRoots(ENV_XDG, xdgFs({ kind: 'error', code: 'ERR_ACCESS_DENIED' }), UID)).toMatchObject({
+    expect(inspectEnv(ENV_XDG, xdgFs({ kind: 'error', code: 'ERR_ACCESS_DENIED' }), UID)).toMatchObject({
       ok: false,
       issues: [{ path: 'roots.runtime', code: 'root-unreadable' }],
     });
   });
 
   it('the base is checked against 0o077 and <base>/zeryth against the root rule (0755 inside a 0700 base is a marker, not a refusal)', () => {
-    expect(inspectRoots(ENV_XDG, xdgFs(dir(0o700), dir(0o755)), UID)).toMatchObject({ ok: true, markers: [{ id: 'root-readable' }] });
-    expect(inspectRoots(ENV_XDG, xdgFs(dir(0o700), dir(0o770)), UID)).toMatchObject({ ok: false, issues: [{ path: 'roots.runtime', code: 'root-writable' }] });
+    expect(inspectEnv(ENV_XDG, xdgFs(dir(0o700), dir(0o755)), UID)).toMatchObject({ ok: true, markers: [{ id: 'root-readable' }] });
+    expect(inspectEnv(ENV_XDG, xdgFs(dir(0o700), dir(0o770)), UID)).toMatchObject({ ok: false, issues: [{ path: 'roots.runtime', code: 'root-writable' }] });
   });
 
   it('a relative XDG_RUNTIME_DIR is root-invalid, nothing is stat-ed for it', () => {
     const fs = fakeFs({});
-    const r = inspectRoots({ ...ENV_FALLBACK, XDG_RUNTIME_DIR: 'rel' }, fs, UID);
+    const r = inspectEnv({ ...ENV_FALLBACK, XDG_RUNTIME_DIR: 'rel' }, fs, UID);
     expect(r).toMatchObject({ ok: false, issues: [{ path: 'roots.runtime', code: 'root-invalid' }] });
     expect(fs.statted).not.toContain('rel');
   });
 
   it('inspection creates and changes nothing', () => {
     const fs = xdgFs(dir(0o755), dir(0o777));
-    inspectRoots(ENV_XDG, fs, UID);
-    inspectRoots(ENV_FALLBACK, fs, UID);
+    inspectEnv(ENV_XDG, fs, UID);
+    inspectEnv(ENV_FALLBACK, fs, UID);
     expect(fs.mkdir).not.toHaveBeenCalled();
     expect(fs.chmod).not.toHaveBeenCalled();
     expect(Object.keys(fs).filter((k) => !['statted', 'mkdir', 'chmod', 'stat'].includes(k))).toEqual([]);
+  });
+});
+
+describe('resolveRoots: one physical path per root', () => {
+  const CTX = { cwd: '/ws/project', install: '/opt/zeryth' };
+  const ENV = { HOME: '/hm/u', XDG_CONFIG_HOME: '/hm/u/cfg', XDG_DATA_HOME: '/hm/u/data' };
+
+  /** A file system with these symlinks (a directory, and where it really is) and these existing real directories. */
+  function fsWith(links: Record<string, string>, dirs: readonly string[]): PhysicalFs {
+    const real = (p: string): string => {
+      for (const [from, to] of Object.entries(links)) {
+        if (p === from) return to;
+        if (p.startsWith(from + '/')) return to + p.slice(from.length);
+      }
+      return p;
+    };
+    return { isDirectory: (p) => dirs.includes(real(p)), realpath: real };
+  }
+
+  it('a symlinked XDG directory resolves to its physical path; names that do not exist yet are appended unchanged', () => {
+    const fs = fsWith({ '/hm/u/cfg': '/mnt/dotfiles/cfg' }, ['/hm', '/hm/u', '/mnt/dotfiles/cfg', '/hm/u/data']);
+    const r = resolveRoots(ENV, { ...CTX, pathFs: fs });
+    expect(r).toMatchObject({ ok: true, roots: { config: '/mnt/dotfiles/cfg/zeryth', data: '/hm/u/data/zeryth', runtime: '/hm/u/data/zeryth/run', workspace: '/ws/project', install: '/opt/zeryth' } });
+  });
+
+  it('a symlink whose target has a * , or newline is refused after resolving, although the variable is clean', () => {
+    for (const bad of ['/mnt/st*r', '/mnt/co,mma', '/mnt/nl\n']) {
+      const fs = fsWith({ '/hm/u/cfg': bad }, ['/hm', '/hm/u', bad, '/hm/u/data']);
+      const r = resolveRoots(ENV, { ...CTX, pathFs: fs });
+      expect(r, JSON.stringify(bad)).toMatchObject({ ok: false, issues: [{ path: 'roots.config', code: 'root-chars' }] });
+      expect(JSON.stringify(r)).not.toContain('mnt');
+    }
+  });
+
+  it('a variable with *, a comma, a newline, a dot segment, an empty segment or a trailing slash is refused, and the message names only the kind', () => {
+    for (const bad of ['/h/st*r', '/h/co,mma', '/h/nl\n', '/h/../x', '/h/./x', '/h//x', '/h/x/']) {
+      const r = resolveRoots({ HOME: '/hm/u', XDG_CONFIG_HOME: bad, XDG_DATA_HOME: '/hm/u/data' }, { ...CTX, pathFs: identityPathFs });
+      expect(r, JSON.stringify(bad)).toMatchObject({ ok: false, issues: [{ path: 'roots.config' }] });
+      expect(JSON.stringify(r), JSON.stringify(bad)).not.toContain('/h/');
+      expect(JSON.stringify(r)).toContain('the config directory');
+    }
+    const home = resolveRoots({ HOME: '/ho,me' }, { ...CTX, pathFs: identityPathFs });
+    expect(home).toMatchObject({ ok: false, issues: [{ path: 'roots.home' }, { path: 'roots.home' }] });
+  });
+
+  it('a directory that exists but cannot be looked up is refused as unresolvable, never guessed', () => {
+    const denied: PhysicalFs = {
+      isDirectory: () => {
+        throw Object.assign(new Error('x'), { code: 'ERR_ACCESS_DENIED' });
+      },
+      realpath: (p) => p,
+    };
+    expect(resolveRoots(ENV, { ...CTX, pathFs: denied })).toMatchObject({ ok: false, issues: [{ path: 'roots.config', code: 'root-unreadable' }, { path: 'roots.data' }, { path: 'roots.runtime' }] });
+  });
+
+  it('HOME is the process.env value the launcher used: it is read from the env argument, never from os.homedir()', () => {
+    const r = resolveRoots({ HOME: '/hm/u' }, { ...CTX, pathFs: identityPathFs });
+    expect(r).toMatchObject({ ok: true, roots: { config: '/hm/u/.config/zeryth', data: '/hm/u/.local/share/zeryth', home: '/hm/u' } });
   });
 });
