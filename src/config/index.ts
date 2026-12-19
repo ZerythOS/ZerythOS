@@ -7,10 +7,17 @@ export {
   type ConfigRoot,
   RUNTIME_FALLBACK_NAME,
   type RuntimeRoot,
+  type PathProblem,
+  type PhysicalFs,
+  type PhysicalPath,
+  type PhysicalResult,
   type RuntimeSource,
+  pathProblem,
+  physicalOf,
   resolveConfigRoot,
   resolveDataRoot,
   resolveRuntimeRoot,
+  within,
 } from './paths.ts';
 export {
   CONFIG_ISSUE_CODES,

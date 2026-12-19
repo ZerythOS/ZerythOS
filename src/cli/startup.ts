@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 The ZerythOS contributors
-// Startup checks (P1-01), run before any command except the fixed-text ones (--version, --help) reads anything:
+// Startup checks, run before any command except the fixed-text ones (--version, --help) reads anything, in this order:
 //   1. the environment: variables that would weaken the connection are refused (by name, whatever the value) or marked;
-//   2. the three roots (config, data, runtime): stat only, nothing is created, repaired or chmod'ed.
-// Only after both pass does a command get a StartupOk, and a command handler can be called with nothing else (T-6).
-// Output carries names from the table below and fixed text: never an environment value, never an arbitrary name.
-// Pure except nodeRootFs. The environment's names come in as a list, so a launcher can later pass the names it removed.
-import { statSync } from 'node:fs';
-import { type ConfigEnv, type ConfigIssue, type RuntimeSource, resolveConfigRoot, resolveDataRoot, resolveRuntimeRoot } from '../config/index.ts';
+//      the names the launcher removed (ZERYTH_LAUNCH_STRIPPED) count as present, and a reserved-prefix name that is still
+//      in the environment means the launcher did not run: refused;
+//   2. the permission self-check (selfcheck.ts): real probes, scopes, grants, the Node floor, the roots and their rules;
+//   3. the three roots (config, data, runtime): stat only, nothing is created, repaired or chmod'ed. Only when 1 and 2 are clean.
+// Only after all pass does a command get a StartupOk, and a command handler can be called with nothing else (T-6).
+// Output carries names from the tables below and fixed text: never an environment value, never an arbitrary name.
+// Pure except the node* file system objects.
+import { closeSync, constants, openSync, realpathSync, statSync, unlinkSync } from 'node:fs';
+import type { ConfigEnv, ConfigIssue, PhysicalFs, PhysicalPath, RuntimeSource } from '../config/index.ts';
+import { type PermissionReport, type PhysicalRoots, type ProbeFs, type SelfCheckContext, errnoOf, selfCheck } from './selfcheck.ts';
 
 /** A red marker: something in effect that the user should know about. Messages are fixed text. */
 export interface Marker {
@@ -25,14 +29,83 @@ const ENV_IGNORED = ['NODE_EXTRA_CA_CERTS', 'NODE_USE_SYSTEM_CA', 'SSL_CERT_FILE
 /** Any case (compared upper-cased); the marker always carries the upper-case name. */
 const ENV_PROXY = ['HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'NO_PROXY'] as const;
 
+/**
+ * The fixed table of names the launcher removes (the exact list; every other name it removes is one of the reserved
+ * prefixes below). Only these are ever shown by name; any other stripped name is counted.
+ */
+export const ENV_STRIPPED_TABLE = [
+  'NODE_OPTIONS',
+  'NODE_PATH',
+  'NODE_PRESERVE_SYMLINKS',
+  'NODE_REPL_EXTERNAL_MODULE',
+  'NODE_DEBUG',
+  'NODE_DEBUG_NATIVE',
+  'NODE_NO_WARNINGS',
+  'NODE_REDIRECT_WARNINGS',
+  'NODE_V8_COVERAGE',
+  'NODE_COMPILE_CACHE',
+  'NODE_PENDING_DEPRECATION',
+  'NODE_ICU_DATA',
+  'NODE_EXTRA_CA_CERTS',
+  'NODE_USE_SYSTEM_CA',
+  'NODE_USE_ENV_PROXY',
+  'NODE_TLS_REJECT_UNAUTHORIZED',
+  'NODE_SKIP_PLATFORM_CHECK',
+  'OPENSSL_CONF',
+  'OPENSSL_MODULES',
+  'OPENSSL_ENGINES',
+  'SSL_CERT_FILE',
+  'SSL_CERT_DIR',
+  'PI_TUI_WRITE_LOG',
+  'PI_TUI_DEBUG',
+  'PI_TUI_DEBUG_REDRAW',
+  'PI_TUI_ESC_TIMEOUT',
+  'PI_PROGRAM_STATUS',
+] as const;
+
+/** A name that starts with one of these is removed by the launcher, and refused here when it is still present. */
+export const RESERVED_PREFIXES = ['NODE_', 'OPENSSL_', 'SSL_CERT_', 'PI_TUI_'] as const;
+
 export interface EnvCheck {
   readonly issues: readonly ConfigIssue[];
   readonly markers: readonly Marker[];
 }
 
-/** The env table applied to a list of variable names. Deterministic order: the table's. */
-export function checkEnv(presentNames: readonly string[]): EnvCheck {
-  const exact = new Set(presentNames);
+const IN_TABLE: ReadonlySet<string> = new Set(ENV_STRIPPED_TABLE);
+const MAX_STRIPPED = 256;
+const NAME_SHAPE = /^[A-Za-z0-9_]{1,128}$/;
+
+export interface Launch {
+  /** True when ZERYTH_LAUNCH_STRIPPED was present (even empty): the launcher started this process. */
+  readonly launcher: boolean;
+  /** Well-formed names from the list, at most 256 entries looked at, each once. */
+  readonly names: readonly string[];
+  /** Entries that were malformed or past the 256th: counted, never shown. */
+  readonly uncounted: number;
+}
+
+/** Parse ZERYTH_LAUNCH_STRIPPED (names only, comma separated). Anything else in it is dropped and counted, never echoed. */
+export function parseLaunch(raw: string | undefined): Launch {
+  if (raw === undefined) return { launcher: false, names: [], uncounted: 0 };
+  if (raw === '') return { launcher: true, names: [], uncounted: 0 };
+  const entries = raw.split(',');
+  const names: string[] = [];
+  let uncounted = Math.max(0, entries.length - MAX_STRIPPED);
+  for (const entry of entries.slice(0, MAX_STRIPPED)) {
+    if (!NAME_SHAPE.test(entry)) uncounted += 1;
+    else if (!names.includes(entry)) names.push(entry);
+  }
+  return { launcher: true, names, uncounted };
+}
+
+/**
+ * The env table applied to the names present and, in launcher mode, the names the launcher removed. Deterministic order:
+ * the table's. A removed name is marked "removed by the launcher"; a table name removed and not otherwise handled gets an
+ * `env-stripped` marker; every other removed name is only counted.
+ */
+export function checkEnv(presentNames: readonly string[], launch: Launch = { launcher: false, names: [], uncounted: 0 }): EnvCheck {
+  const stripped = new Set(launch.names);
+  const exact = new Set([...presentNames, ...launch.names]);
   const upper = new Set(presentNames.map((n) => n.toUpperCase()));
   const issues: ConfigIssue[] = [];
   const markers: Marker[] = [];
@@ -40,14 +113,45 @@ export function checkEnv(presentNames: readonly string[]): EnvCheck {
     if (exact.has(name)) issues.push({ path: 'env.' + name, code: 'env-refused', message: name + ' is set: unset it, whatever its value' });
   }
   for (const name of ENV_IGNORED) {
-    if (exact.has(name)) markers.push({ id: 'env-ignored', level: 'red', message: name + ' is set and ignored by zeryth' });
+    if (exact.has(name)) {
+      markers.push({ id: 'env-ignored', level: 'red', message: name + ' is set and ignored by zeryth' + (stripped.has(name) ? ' (removed by the launcher)' : '') });
+    }
   }
   for (const name of ENV_PROXY) {
     if (upper.has(name)) {
       markers.push({ id: 'env-ignored', level: 'red', message: name + " is set; ignored by zeryth's own connections, only net.proxy is used" });
     }
   }
+  const handled = new Set<string>([...ENV_REFUSED, ...ENV_IGNORED]);
+  for (const name of ENV_STRIPPED_TABLE) {
+    if (stripped.has(name) && !handled.has(name)) {
+      markers.push({ id: 'env-stripped', level: 'red', message: name + ' was set; the launcher removed it, it has no effect on this run' });
+    }
+  }
+  const others = launch.names.filter((n) => !IN_TABLE.has(n)).length + launch.uncounted;
+  if (others > 0) {
+    markers.push({ id: 'env-stripped', level: 'red', message: String(others) + ' other environment variable(s) with a reserved prefix were set; the launcher removed them, they have no effect on this run' });
+  }
   return { issues, markers };
+}
+
+/**
+ * A name with a reserved prefix that is still in the environment means the launcher did not run, or did not remove it.
+ * The two names that are refused on presence anyway are left to that rule. Only table names are shown; others are counted.
+ */
+export function checkLeftover(presentNames: readonly string[]): readonly ConfigIssue[] {
+  const left = presentNames.filter((n) => RESERVED_PREFIXES.some((p) => n.startsWith(p)) && !(ENV_REFUSED as readonly string[]).includes(n));
+  if (left.length === 0) return [];
+  const shown = ENV_STRIPPED_TABLE.filter((n) => left.includes(n));
+  const others = left.filter((n) => !IN_TABLE.has(n)).length;
+  const text = [shown.join(', '), others > 0 ? String(others) + ' other variable(s) with a reserved prefix' : ''].filter((t) => t !== '').join(' and ');
+  return [
+    {
+      path: 'env',
+      code: 'launcher-bypassed',
+      message: text + (shown.length + others > 1 || others > 0 ? ' are' : ' is') + ' still set: the launcher did not run or did not remove them; start zeryth through the launcher',
+    },
+  ];
 }
 
 // --- roots ---------------------------------------------------------------------------------------------------------
@@ -63,11 +167,6 @@ export interface RootFs {
   stat(path: string): RootStat;
 }
 
-function errnoOf(e: unknown): string {
-  if (typeof e === 'object' && e !== null && 'code' in e && typeof e.code === 'string' && /^[A-Z0-9_]{1,40}$/.test(e.code)) return e.code;
-  return 'UNKNOWN';
-}
-
 export const nodeRootFs: RootFs = {
   stat(path) {
     try {
@@ -78,6 +177,30 @@ export const nodeRootFs: RootFs = {
       if (code === 'ENOENT' || code === 'ENOTDIR') return { kind: 'missing' };
       return { kind: 'error', code };
     }
+  },
+};
+
+/** The node file system behind the self-check: a path lookup that follows symlinks, and the two probe calls. */
+export const nodePhysicalFs: PhysicalFs = {
+  isDirectory(path) {
+    try {
+      return statSync(path).isDirectory();
+    } catch (e) {
+      const code = errnoOf(e);
+      if (code === 'ENOENT' || code === 'ENOTDIR') return false;
+      throw e;
+    }
+  },
+  // The native call checks the one path it is given; the JS one would look at every ancestor, which a narrow read grant denies.
+  realpath: (path) => realpathSync.native(path),
+};
+
+export const nodeProbeFs: ProbeFs = {
+  createExclusive(path) {
+    closeSync(openSync(path, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL, 0o600));
+  },
+  unlink: (path) => {
+    unlinkSync(path);
   },
 };
 
@@ -93,7 +216,7 @@ interface RootVerdict {
 }
 
 /** The root rule: a directory, owned by the current user, not writable by group or others; readable by them is a marker. */
-function judgeRoot(which: RootName, path: string, fs: RootFs, uid: number): RootVerdict {
+function judgeRoot(which: RootName, path: PhysicalPath, fs: RootFs, uid: number): RootVerdict {
   const at = 'roots.' + which;
   const st = fs.stat(path);
   if (st.kind === 'missing') return {};
@@ -116,7 +239,7 @@ function judgeRoot(which: RootName, path: string, fs: RootFs, uid: number): Root
 const FIX_XDG = 'fix or unset XDG_RUNTIME_DIR';
 
 /** XDG_RUNTIME_DIR itself must be a directory owned by the user with no group or world bit at all (the XDG rule: 0700). */
-function judgeRuntimeBase(base: string, fs: RootFs, uid: number): ConfigIssue | undefined {
+function judgeRuntimeBase(base: PhysicalPath, fs: RootFs, uid: number): ConfigIssue | undefined {
   const at = 'roots.runtime';
   const unsafe = (why: string): ConfigIssue => ({ path: at, code: 'runtime-unsafe', message: 'XDG_RUNTIME_DIR ' + why + ': ' + FIX_XDG });
   const st = fs.stat(base);
@@ -133,19 +256,17 @@ function judgeRuntimeBase(base: string, fs: RootFs, uid: number): ConfigIssue | 
 export type RootsResult =
   | {
       readonly ok: true;
-      readonly dataRoot: string;
-      readonly runtimeRoot: string;
       readonly runtimeSource: RuntimeSource;
       readonly markers: readonly Marker[];
     }
   | { readonly ok: false; readonly issues: readonly ConfigIssue[] };
 
 /**
- * Resolve and inspect the config, data and runtime roots. Stat only: nothing is created or changed. A root that does
- * not exist is fine. A set XDG_RUNTIME_DIR that is unsafe is refused, never replaced by the fallback (D6). The one
- * config-root resolution failure keeps the loader's own `root` code so the output is the same whoever reports it.
+ * Inspect the config, data and runtime roots, already resolved to physical paths. Stat only: nothing is created or
+ * changed. A root that does not exist is fine. A set XDG_RUNTIME_DIR that is unsafe is refused, never replaced by the
+ * fallback (D6).
  */
-export function inspectRoots(env: ConfigEnv, fs: RootFs, uid: number): RootsResult {
+export function inspectRoots(roots: PhysicalRoots, fs: RootFs, uid: number): RootsResult {
   const issues: ConfigIssue[] = [];
   const markers: Marker[] = [];
   const take = (v: RootVerdict): void => {
@@ -153,35 +274,19 @@ export function inspectRoots(env: ConfigEnv, fs: RootFs, uid: number): RootsResu
     if (v.marker !== undefined) markers.push(v.marker);
   };
 
-  const config = resolveConfigRoot(env);
-  if (config.ok) take(judgeRoot('config', config.root, fs, uid));
-  else issues.push({ path: '', code: 'root', message: config.error });
-
-  const data = resolveDataRoot(env);
-  if (data.ok) take(judgeRoot('data', data.root, fs, uid));
-  else issues.push({ path: 'roots.data', code: 'root-invalid', message: data.error });
-
-  const runtime = resolveRuntimeRoot(env);
-  let runtimeRoot = '';
-  let runtimeSource: RuntimeSource = 'data-run';
-  if (runtime.ok) {
-    runtimeRoot = runtime.root;
-    runtimeSource = runtime.source;
-    if (runtime.base !== undefined) {
-      const bad = judgeRuntimeBase(runtime.base, fs, uid);
-      if (bad !== undefined) issues.push(bad);
-      else take(judgeRoot('runtime', runtime.root, fs, uid));
-    } else {
-      take(judgeRoot('runtime', runtime.root, fs, uid));
-      markers.push({ id: 'runtime-fallback', level: 'red', message: 'XDG_RUNTIME_DIR is not set: the runtime directory is the run directory inside the data root' });
-    }
-  } else if (runtime.variable !== undefined) {
-    issues.push({ path: 'roots.runtime', code: 'root-invalid', message: runtime.error });
+  take(judgeRoot('config', roots.config, fs, uid));
+  take(judgeRoot('data', roots.data, fs, uid));
+  if (roots.runtimeBase !== undefined) {
+    const bad = judgeRuntimeBase(roots.runtimeBase, fs, uid);
+    if (bad !== undefined) issues.push(bad);
+    else take(judgeRoot('runtime', roots.runtime, fs, uid));
+  } else {
+    take(judgeRoot('runtime', roots.runtime, fs, uid));
+    markers.push({ id: 'runtime-fallback', level: 'red', message: 'XDG_RUNTIME_DIR is not set: the runtime directory is the run directory inside the data root' });
   }
-  // With no resolvable data root and no XDG_RUNTIME_DIR the runtime root has no base either: roots.data already says why.
 
   if (issues.length > 0) return { ok: false, issues };
-  return { ok: true, dataRoot: data.ok ? data.root : '', runtimeRoot, runtimeSource, markers };
+  return { ok: true, runtimeSource: roots.runtimeSource, markers };
 }
 
 export interface StartupInput {
@@ -190,6 +295,7 @@ export interface StartupInput {
   readonly presentNames: readonly string[];
   readonly fs: RootFs;
   readonly uid: number;
+  readonly selfcheck: SelfCheckContext;
 }
 
 export type StartupResult = { readonly ok: true; readonly value: StartupOk } | { readonly ok: false; readonly issues: readonly ConfigIssue[] };
@@ -203,23 +309,47 @@ export class StartupOk {
   readonly #checked = true;
 
   private constructor(
-    readonly dataRoot: string,
-    readonly runtimeRoot: string,
-    readonly runtimeSource: RuntimeSource,
+    /** The four roots and the install directory, each one physical path: what is granted, written and shown. */
+    readonly roots: PhysicalRoots,
     /** Env markers, then root markers, in a fixed order. */
     readonly markers: readonly Marker[],
+    readonly permission: PermissionReport,
+    readonly launch: Launch,
   ) {}
 
   get checked(): boolean {
     return this.#checked;
   }
 
-  /** Order: environment first (a refusal stops here, nothing else is looked at), then the roots. Never opens the config file. */
+  get configRoot(): PhysicalPath {
+    return this.roots.config;
+  }
+
+  get dataRoot(): PhysicalPath {
+    return this.roots.data;
+  }
+
+  get runtimeRoot(): PhysicalPath {
+    return this.roots.runtime;
+  }
+
+  get runtimeSource(): RuntimeSource {
+    return this.roots.runtimeSource;
+  }
+
+  /**
+   * Order: the environment, then the permission self-check (their issues are collected together, so one run shows every
+   * refusal); a refusal stops here and nothing else is looked at. Then the roots, stat only. Never opens the config file.
+   */
   static check(input: StartupInput): StartupResult {
-    const env = checkEnv(input.presentNames);
-    if (env.issues.length > 0) return { ok: false, issues: env.issues };
-    const roots = inspectRoots(input.env, input.fs, input.uid);
-    if (!roots.ok) return { ok: false, issues: roots.issues };
-    return { ok: true, value: new StartupOk(roots.dataRoot, roots.runtimeRoot, roots.runtimeSource, [...env.markers, ...roots.markers]) };
+    const launch = parseLaunch(input.selfcheck.launchStripped);
+    const env = checkEnv(input.presentNames, launch);
+    const self = selfCheck(input.selfcheck, input.env);
+    const issues = [...env.issues, ...checkLeftover(input.presentNames), ...self.issues];
+    if (issues.length > 0) return { ok: false, issues };
+    if (self.roots === undefined) return { ok: false, issues: [{ path: 'roots', code: 'root-invalid', message: 'the roots could not be resolved' }] };
+    const inspected = inspectRoots(self.roots, input.fs, input.uid);
+    if (!inspected.ok) return { ok: false, issues: inspected.issues };
+    return { ok: true, value: new StartupOk(self.roots, [...env.markers, ...inspected.markers], self.report, launch) };
   }
 }

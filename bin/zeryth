@@ -1,0 +1,260 @@
+#!/bin/sh
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 The ZerythOS contributors
+# The zeryth launcher: the only supported way to start zeryth. It runs the bundle under Node's permission model with a
+# scrubbed environment and write grants for exactly four directories (config, data, runtime, workspace). POSIX sh, no
+# dependency, and it writes nothing: roots that do not exist are granted as <root>/* and left for zeryth to create.
+#
+#   1. shell hygiene (IFS, CDPATH, ENV, BASH_ENV, umask, no globbing);
+#   2. where the installation is (the readlink loop, no `readlink -f`);
+#   3. the one-argument shapes --version, -V, --help, -h get no write grant and no root checks, but still the strip;
+#   4. the environment strip: every NODE_*, OPENSSL_*, SSL_CERT_* and PI_TUI_* variable and a few fixed names are removed
+#      with `env -u`; their names (never their values) are passed in ZERYTH_LAUNCH_STRIPPED;
+#   5. the four roots as physical paths, refused when they could widen or void a grant or overlap each other;
+#   6. exec.
+# Node's write grants are lexical, so the physical path granted here is the path zeryth must write through. A * in a
+# grant is a wildcard and a newline cannot be told apart from two paths, so a root containing * , or a newline is refused.
+# Refusal messages name the kind of directory, never the value.
+
+NL='
+'
+IFS=" 	$NL"
+umask 077
+set -f
+
+stripped=''
+unargs=''
+
+die() {
+  printf 'zeryth: %s\n' "$1" >&2
+  exit "${2:-1}"
+}
+
+# A refusal whose whole text is a sentence of its own (no "zeryth:" in front).
+die_text() {
+  printf '%s\n' "$1" >&2
+  exit "${2:-1}"
+}
+
+# note_stripped NAME: add NAME to the comma list once.
+note_stripped() {
+  case ",$stripped," in
+    *",$1,"*) ;;
+    *) stripped=${stripped:+$stripped,}$1 ;;
+  esac
+}
+
+# 1. Shell hygiene. The three names are recorded when set, then removed from this shell (a CDPATH would change `cd`).
+[ -n "${CDPATH+x}" ] && note_stripped CDPATH
+[ -n "${ENV+x}" ] && note_stripped ENV
+[ -n "${BASH_ENV+x}" ] && note_stripped BASH_ENV
+unset CDPATH ENV BASH_ENV
+
+# phys DIR: R = the physical path of the existing directory DIR, newline-safe; fails when `cd` fails.
+# The sentinel x keeps a trailing newline of the name, which $(...) would strip; the caller sees it as a newline.
+phys() {
+  R=$(
+    cd -P -- "$1" 2>/dev/null || exit 1
+    pwd -P
+    printf x
+  ) || return 1
+  R=${R%x}
+  R=${R%"$NL"}
+}
+
+# resolve PATH: R = PATH with its deepest existing ancestor made physical and the missing names appended unchanged.
+# PATH is absolute and has no empty, . or .. part (checked by the caller). Fails when the ancestor cannot be entered.
+resolve() {
+  _p=$1
+  _tail=''
+  while :; do
+    if [ -d "$_p" ]; then
+      phys "$_p" || return 1
+      case $R in / ) R='' ;; esac
+      R=$R$_tail
+      return 0
+    fi
+    _tail=/${_p##*/}$_tail
+    _p=${_p%/*}
+    [ -n "$_p" ] || _p=/
+  done
+}
+
+# badpath VALUE: true when VALUE is not an absolute path made of non-empty names other than . and ..
+badpath() {
+  case $1 in
+    /*) ;;
+    *) return 0 ;;
+  esac
+  case $1 in
+    */ | *//* | */./* | */../* | */. | */..) return 0 ;;
+  esac
+  return 1
+}
+
+# refuse_value KIND VALUE: the checks run on every input value and again on the final physical string.
+refuse_value() {
+  if badpath "$2"; then
+    die "refusing to start: the $1 directory is not an absolute path of plain names"
+  fi
+  case $2 in
+    *'*'* | *,* | *"$NL"*) die "refusing to start: the $1 directory contains a *, a comma or a newline" ;;
+  esac
+}
+
+# within A B: true when A is B or lies inside B.
+within() {
+  case $1 in
+    "$2" | "$2"/*) return 0 ;;
+  esac
+  return 1
+}
+
+# 2. Where the installation is: follow the launcher's own symlinks (npm puts a link in node_modules/.bin).
+self=$0
+case $self in
+  */*) ;;
+  *) self=$(command -v "$self") || die 'cannot locate the launcher' 127 ;;
+esac
+hops=0
+while [ -h "$self" ]; do
+  hops=$((hops + 1))
+  [ "$hops" -le 32 ] || die 'too many levels of symbolic links in the launcher path' 127
+  target=$(
+    readlink "$self"
+    printf x
+  )
+  target=${target%x}
+  target=${target%"$NL"}
+  case $target in
+    /*) self=$target ;;
+    *) self=${self%/*}/$target ;;
+  esac
+done
+phys "${self%/*}/.." || die 'cannot resolve the installation directory' 127
+install=$R
+[ -f "$install/dist/zeryth.mjs" ] || die 'dist/zeryth.mjs is missing from the installation' 127
+command -v node >/dev/null 2>&1 || die 'node was not found in PATH' 127
+[ -x /usr/bin/env ] || die '/usr/bin/env was not found' 127
+
+# 3. The shapes that print fixed text (the same four as src/cli/run.ts): no roots, no write grant.
+exempt=0
+if [ "$#" -eq 1 ]; then
+  case $1 in
+    --version | -V | --help | -h) exempt=1 ;;
+  esac
+fi
+
+# 4. The environment strip. Names come from the output of env, class-checked before they reach an expansion.
+# A line that begins with a reserved prefix but is not PREFIX + [A-Za-z0-9_]* + = (a hostile name, a name with no =, or a
+# line a multi-line value forged) is refused: nothing is echoed and no unchecked string is ever used as a name.
+envout=$(/usr/bin/env) || die 'cannot read the environment' 127
+for pfx in NODE_ OPENSSL_ SSL_CERT_ PI_TUI_; do
+  bad=$(printf '%s\n' "$envout" | LC_ALL=C sed -n -e "/^${pfx}[A-Za-z0-9_]*=/b" -e "/^${pfx}/p")
+  [ -z "$bad" ] || die 'refusing to start: an environment variable with a reserved prefix cannot be stripped'
+  names=$(printf '%s\n' "$envout" | LC_ALL=C sed -n "s/^\(${pfx}[A-Za-z0-9_]*\)=.*/\1/p")
+  for name in $names; do
+    case ",$stripped," in
+      *",$name,"*) ;;
+      *)
+        note_stripped "$name"
+        unargs="$unargs -u $name"
+        ;;
+    esac
+  done
+done
+if [ -n "${PI_PROGRAM_STATUS+x}" ]; then
+  note_stripped PI_PROGRAM_STATUS
+  unargs="$unargs -u PI_PROGRAM_STATUS"
+fi
+
+if [ "$exempt" -eq 1 ]; then
+  # shellcheck disable=SC2086
+  exec /usr/bin/env $unargs "ZERYTH_LAUNCH_STRIPPED=$stripped" node --permission '--allow-fs-read=*' --allow-child-process --allow-net \
+    --disable-warning=ExperimentalWarning --disable-warning=PERM0002 "$install/dist/zeryth.mjs" "$@"
+fi
+
+# 5. The roots. One physical path each, used for the grant and by zeryth for everything it writes.
+cfgvar=${XDG_CONFIG_HOME-}
+datavar=${XDG_DATA_HOME-}
+runvar=${XDG_RUNTIME_DIR-}
+home=${HOME-}
+
+if [ -z "$cfgvar" ] || [ -z "$datavar" ]; then
+  refuse_value HOME "$home"
+fi
+
+if [ -n "$cfgvar" ]; then
+  refuse_value config "$cfgvar"
+  cfgp=$cfgvar/zeryth
+else
+  cfgp=$home/.config/zeryth
+fi
+resolve "$cfgp" || die 'refusing to start: the config directory cannot be entered'
+cfg=$R
+refuse_value config "$cfg"
+
+if [ -n "$datavar" ]; then
+  refuse_value data "$datavar"
+  datap=$datavar/zeryth
+else
+  datap=$home/.local/share/zeryth
+fi
+resolve "$datap" || die 'refusing to start: the data directory cannot be entered'
+data=$R
+refuse_value data "$data"
+
+if [ -n "$runvar" ]; then
+  refuse_value runtime "$runvar"
+  resolve "$runvar/zeryth" || die 'refusing to start: the runtime directory cannot be entered'
+  run=$R
+else
+  run=$data/run
+fi
+refuse_value runtime "$run"
+
+phys . || die 'refusing to start: the working directory cannot be entered'
+ws=$R
+refuse_value working "$ws"
+
+# The workspace is never the root of the file system, the home directory or one of its ancestors, or the temp directory
+# itself; it never overlaps the config, data or runtime root. Everything is compared as a physical path.
+[ "$ws" != / ] || die 'refusing to start: the working directory is not allowed here (a file system or home directory)'
+if [ -n "$home" ] && ! badpath "$home" && [ -d "$home" ] && phys "$home"; then
+  homep=$R
+  within "$homep" "$ws" && die 'refusing to start: the working directory is not allowed here (a file system or home directory)'
+fi
+tmp=${TMPDIR:-/tmp}
+case $tmp in
+  ?*/) tmp=${tmp%/} ;;
+esac
+if ! badpath "$tmp" && [ -d "$tmp" ] && phys "$tmp"; then
+  [ "$ws" != "$R" ] || die 'refusing to start: the working directory is not allowed here (the temp directory)'
+fi
+for r in "$cfg" "$data" "$run"; do
+  if within "$ws" "$r" || within "$r" "$ws"; then
+    die 'refusing to start: the working directory overlaps the config, data or runtime directory'
+  fi
+done
+
+# The three roots do not overlap each other, except the fallback runtime directory inside the data directory.
+if within "$cfg" "$data" || within "$data" "$cfg" || within "$cfg" "$run" || within "$run" "$cfg"; then
+  die 'refusing to start: the config, data and runtime directories overlap'
+fi
+if within "$run" "$data" || within "$data" "$run"; then
+  [ "$run" = "$data/run" ] || die 'refusing to start: the config, data and runtime directories overlap'
+fi
+
+# Nothing zeryth runs may be writable by zeryth: a grant cannot carve out a subdirectory.
+for r in "$cfg" "$data" "$run" "$ws"; do
+  if within "$install" "$r" || within "$r" "$install"; then
+    die_text 'zeryth is installed inside a directory it may write to; install it globally or run it from another directory'
+  fi
+done
+
+# 6. Exec. Four write grants, each a root plus the constant /*; * appears nowhere else.
+# shellcheck disable=SC2086
+exec /usr/bin/env $unargs "ZERYTH_LAUNCH_STRIPPED=$stripped" node --permission '--allow-fs-read=*' \
+  "--allow-fs-write=$cfg/*" "--allow-fs-write=$data/*" "--allow-fs-write=$run/*" "--allow-fs-write=$ws/*" \
+  --allow-child-process --allow-net \
+  --disable-warning=ExperimentalWarning --disable-warning=PERM0002 "$install/dist/zeryth.mjs" "$@"

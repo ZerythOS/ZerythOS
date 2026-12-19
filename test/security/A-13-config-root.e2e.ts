@@ -107,17 +107,17 @@ describe('A-13: only the one config root is read', () => {
     writeRootConfig(scn, GOOD);
     plantDecoys(scn);
     const plain = runChecked(p, scn, CHECK);
-    // The base of XDG_RUNTIME_DIR is stat-ed as well, so it is granted too (T-9). Nothing else: not the cwd, not the HOME.
-    const grants = [
-      '--allow-fs-read=' + p.pkgDir,
-      '--allow-fs-read=' + scn.configRoot,
-      '--allow-fs-read=' + scn.dataRoot,
-      '--allow-fs-read=' + scn.xdgRuntime,
-    ];
+    // Each root is resolved to its physical path, which looks at its first existing ancestor: the config root exists, the
+    // data root does not (its XDG directory is granted), and the base of XDG_RUNTIME_DIR is granted too (T-9). Nothing
+    // else: not the cwd, not the HOME.
+    const grants = ['--allow-fs-read=' + p.pkgDir, '--allow-fs-read=' + scn.configRoot, '--allow-fs-read=' + scn.xdgData, '--allow-fs-read=' + scn.xdgRuntime];
     const confined = runConfined(p, grants, CHECK, { cwd: scn.cwd, env: scn.env() });
     expect(confined.stderr).toBe('');
     expect(confined.status).toBe(0);
-    expect(confined.stdout).toBe(plain.stdout);
+    // The plain run went through the launcher (which sets the umask itself), the confined one is a direct run: only the
+    // permission fields and the inherited umask differ.
+    const direct = ok(confined);
+    expect(direct).toEqual({ ...ok(plain), launcher: false, mode: 'direct', umaskInherited: direct.umaskInherited });
     // The same grants deny a decoy: the confinement is real, so a read of one would have thrown.
     const reader = ['-e', "try { require('node:fs').readFileSync(process.argv[1], 'utf8'); console.log('read'); } catch (e) { console.log(e.code); }", join(scn.cwd, 'config.yaml')];
     const probe = runConfined(p, grants, [], { cwd: scn.cwd, env: scn.env() });

@@ -4,7 +4,8 @@
 import { readFileSync } from 'node:fs';
 import { repoFiles } from './files.mjs';
 
-const NEEDS = /\.(mjs|js|cjs|ts|yml|yaml|sh|md)$|(^|\/)\.gitignore$/;
+// bin/zeryth has no extension: the launcher is a shell script and carries the header like every other source file.
+const NEEDS = /\.(mjs|js|cjs|ts|yml|yaml|sh|md)$|(^|\/)\.gitignore$|^bin\/[^/]+$/;
 const ID = 'SPDX-License-Identifier: AGPL-3.0-or-later';
 
 const bad = repoFiles().filter((f) => NEEDS.test(f) && !readFileSync(f, 'utf8').slice(0, 400).includes(ID));

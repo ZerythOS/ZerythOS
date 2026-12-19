@@ -15,13 +15,17 @@ import {
   BANNER,
   BUILD_OUTPUTS,
   ENTRY,
+  FIRST_PARTY_BUILTINS,
+  INPUT_BUILTINS,
   MIN_BUNDLE_BYTES,
   REQUIRED_FIRST_PARTY,
   ROOT,
+  allowedBuiltins,
   build,
   buildOptions,
   builtinName,
   checkBundle,
+  checkInputBuiltins,
   checkSmokeConfig,
   checkSmokeVersion,
   classifyInputs,
@@ -344,7 +348,7 @@ function goodBundle(over = {}) {
       { path: 'zeryth-builtin:process', kind: 'import-statement' },
     ],
   };
-  return { bytes, outMeta, outRel: 'dist/zeryth.mjs', firstParty: [...REQUIRED_FIRST_PARTY, 'src/extra.ts'], root: FAKE_ROOT, ...over.args, ...(over.meta ? { outMeta: { ...outMeta, ...over.meta } } : {}) };
+  return { bytes, outMeta, outRel: 'dist/zeryth.mjs', firstParty: [...REQUIRED_FIRST_PARTY, 'src/extra.ts'], root: FAKE_ROOT, inputs: {}, ...over.args, ...(over.meta ? { outMeta: { ...outMeta, ...over.meta } } : {}) };
 }
 
 test('checkBundle passes a well-formed bundle and returns its builtins', () => {
@@ -597,4 +601,73 @@ test('fixture: a computed getBuiltinModule passes the static checks (known gap),
   } finally {
     rmSync(markerDir, { recursive: true, force: true });
   }
+});
+
+// ---- the per-input builtin allowlist (P1-02) ----
+
+
+
+const imp = (path, external = true) => ({ path, kind: 'import-statement', external });
+const inputsOf = (map) => Object.fromEntries(Object.entries(map).map(([k, imports]) => [k, { bytes: 1, imports }]));
+
+test('allowedBuiltins: first-party default, the selfcheck exception, the two virtual modules, none for inlined packages', () => {
+  assert.deepEqual(allowedBuiltins('src/cli/run.ts'), FIRST_PARTY_BUILTINS);
+  assert.deepEqual(allowedBuiltins('src/cli/selfcheck.ts'), ['fs', 'path', 'url', 'os']);
+  assert.deepEqual(allowedBuiltins('zeryth-builtin:process'), ['process']);
+  assert.deepEqual(allowedBuiltins('zeryth-builtin:buffer'), ['buffer']);
+  assert.deepEqual(allowedBuiltins('zeryth-builtin:fs'), [], 'a virtual module nobody listed gets nothing');
+  assert.deepEqual(allowedBuiltins('node_modules/yaml/dist/index.js'), []);
+  assert.deepEqual(allowedBuiltins('node_modules/@scope/pkg/x.js'), []);
+  // sqlite, net, http, child_process are in no list: they come with the PR that adds their zone.
+  for (const list of [FIRST_PARTY_BUILTINS, ...Object.values(INPUT_BUILTINS)]) {
+    assert.ok(!list.some((m) => ['sqlite', 'child_process', 'net', 'http', 'https', 'tls', 'dns', 'worker_threads', 'vm'].includes(m)), list.join());
+  }
+});
+
+test('checkInputBuiltins: a planted builtin in a first-party input fails and names the input and the builtin', () => {
+  for (const name of ['node:net', 'child_process', 'node:http', 'node:sqlite', 'node:os']) {
+    const inputs = inputsOf({ 'src/cli/main.ts': [imp('node:fs'), imp(name)] });
+    assert.throws(() => checkInputBuiltins(inputs), (e) => e.message.startsWith('src/cli/main.ts imports ' + (builtinName(name) ?? name) + ', which is not allowed for that input'), name);
+  }
+});
+
+test('checkInputBuiltins: sqlite is allowed from no input', () => {
+  for (const input of ['src/cli/selfcheck.ts', 'src/config/load.ts', 'node_modules/zod/index.js', 'zeryth-builtin:process']) {
+    assert.throws(() => checkInputBuiltins(inputsOf({ [input]: [imp('node:sqlite')] })), /sqlite/, input);
+  }
+});
+
+test('checkInputBuiltins: an inlined zod or yaml input importing fs fails; a virtual module only its own builtin', () => {
+  assert.throws(() => checkInputBuiltins(inputsOf({ 'node_modules/yaml/dist/util.js': [imp('node:fs')] })), /node_modules\/yaml\/dist\/util\.js imports fs, which is not allowed for that input \(allowed: none\)/);
+  assert.throws(() => checkInputBuiltins(inputsOf({ 'node_modules/zod/v4/x.js': [imp('path')] })), /zod/);
+  assert.doesNotThrow(() => checkInputBuiltins(inputsOf({ 'zeryth-builtin:process': [imp('node:process')], 'zeryth-builtin:buffer': [imp('node:buffer')] })));
+  assert.throws(() => checkInputBuiltins(inputsOf({ 'zeryth-builtin:process': [imp('node:buffer')] })), /imports buffer/);
+});
+
+test('checkInputBuiltins: os is allowed from src/cli/selfcheck.ts only, matched on the exact input path; node: and bare names alike', () => {
+  for (const spec of ['node:os', 'os']) assert.doesNotThrow(() => checkInputBuiltins(inputsOf({ 'src/cli/selfcheck.ts': [imp(spec)] })), spec);
+  for (const input of ['src/cli/selfcheck.ts.bak', 'src/cli/selfcheck/x.ts', 'src/cli/selfcheck.tsx', 'src/cli/startup.ts', 'src/cli/Selfcheck.ts', 'x/src/cli/selfcheck.ts']) {
+    for (const spec of ['node:os', 'os']) assert.throws(() => checkInputBuiltins(inputsOf({ [input]: [imp(spec)] })), /imports os, which is not allowed/, input + ' ' + spec);
+  }
+});
+
+test('checkInputBuiltins: a non-external import is not a builtin import', () => {
+  assert.doesNotThrow(() => checkInputBuiltins(inputsOf({ 'src/cli/run.ts': [imp('src/cli/doctor.ts', false), imp('node_modules/zod/index.js', false)] })));
+});
+
+test('checkBundle refuses to run without the metafile inputs, and runs the per-input check with them', () => {
+  const g = goodBundle();
+  const { inputs: _omitted, ...withoutInputs } = g;
+  assert.throws(() => checkBundle(withoutInputs), /checkBundle needs the metafile inputs/);
+  assert.throws(() => checkBundle({ ...g, inputs: undefined }), /needs the metafile inputs/);
+  assert.deepEqual(checkBundle({ ...g, inputs: inputsOf({ 'src/cli/run.ts': [imp('node:fs')] }) }), ['buffer', 'fs']);
+  assert.throws(() => checkBundle({ ...g, inputs: inputsOf({ 'src/cli/run.ts': [imp('node:os')] }) }), /src\/cli\/run\.ts imports os, which is not allowed for that input/);
+});
+
+test('the real bundle: every input of the metafile passes its own list, and os is imported by selfcheck.ts alone', async () => {
+  const { api } = verifyEsbuild(ROOT);
+  const probe = await api.build(buildOptions(ROOT, join(tmpdir(), 'zeryth-never-written.mjs'), undefined));
+  assert.doesNotThrow(() => checkInputBuiltins(probe.metafile.inputs));
+  const withOs = Object.entries(probe.metafile.inputs).filter(([, m]) => m.imports.some((i) => i.external === true && builtinName(i.path) === 'os')).map(([k]) => k);
+  assert.deepEqual(withOs, ['src/cli/selfcheck.ts']);
 });

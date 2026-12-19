@@ -4,7 +4,7 @@
 //   1. scripts/build.mjs bundles src/cli/main.ts with the native esbuild binary (it proves that itself);
 //   2. `npm pack` makes the tarball; `npm install` puts it into a fresh temp project, offline, with the two runtime
 //      dependencies seeded from this checkout's lockfile-verified node_modules (no registry access in the test);
-//   3. the installed bin (node_modules/.bin/zeryth, run through its shebang) is started as a separate process, with a
+//   3. the installed bin (node_modules/.bin/zeryth, the launcher, run through its shebang) is started as a separate process, with a
 //      minimal environment and a hermetic HOME/XDG, against the mock provider running as another separate process.
 // Assertions: --version prints the version, the AGPL notice, the trademark notice and every third-party notice
 // (the source URL, each inlined package) and every file it names exists in the installation; `config check` loads
@@ -83,8 +83,8 @@ afterAll(async () => {
 });
 
 describe('the packed zeryth binary (P0 boot smoke)', () => {
-  it('packs exactly the bundle, the notices, the licence and the manifest', () => {
-    expect(tarballFiles).toEqual(['LICENSE', 'README.md', 'TRADEMARKS.md', 'dist/THIRD_PARTY_NOTICES', 'dist/zeryth.mjs', 'package.json']);
+  it('packs exactly the launcher, the bundle, the notices, the licence and the manifest', () => {
+    expect(tarballFiles).toEqual(['LICENSE', 'README.md', 'TRADEMARKS.md', 'bin/zeryth', 'dist/THIRD_PARTY_NOTICES', 'dist/zeryth.mjs', 'package.json']);
   });
 
   it('zeryth --version prints the version, AGPL, trademark and third-party notices, and every named file is installed', () => {
@@ -136,6 +136,10 @@ describe('the packed zeryth binary (P0 boot smoke)', () => {
     expect(ok.version).toBe(pkg.version);
     expect(ok.source).toBe('file');
     expect(ok.root).toBe(join(configDir, 'zeryth'));
+    // The bin is the launcher: the permission model is on, the grants are the launcher's.
+    expect(ok.permission).toBe('on');
+    expect(ok.launcher).toBe(true);
+    expect(ok.mode).toBe('launcher');
     expect(ok.providers).toHaveLength(1);
     expect(ok.providers[0]?.id).toBe('mock');
     expect(ok.providers[0]?.baseURL).toBe(new URL(mockUrl + '/v1').href);
@@ -170,15 +174,23 @@ describe('the packed zeryth binary (P0 boot smoke)', () => {
     const entry = join(pkgDir, 'dist', 'zeryth.mjs');
     // Startup inspects the data and runtime roots (stat), so the confined run may read them too (HOME-derived here). They
     // do not exist, and Node grants a path that does not exist yet as that exact path only, so each is granted by itself.
-    const dataRoot = join(home, '.local', 'share', 'zeryth');
-    const perm = ['--permission', '--allow-fs-read=' + pkgDir, '--allow-fs-read=' + configDir, '--allow-fs-read=' + dataRoot, '--allow-fs-read=' + join(dataRoot, 'run')];
+    // Each root is resolved to its physical path first, which looks at its first existing ancestor: ~/.local/share does not
+    // exist here, so the home directory is granted for the data and runtime roots.
+    const perm = ['--permission', '--allow-fs-read=' + pkgDir, '--allow-fs-read=' + configDir, '--allow-fs-read=' + home];
     const before = await mock.report();
     for (const args of [['--version'], ['config', 'check']]) {
       const plain = zeryth(args);
-      const confined = run(process.execPath, [...perm, entry, ...args], { cwd: work, env: binEnv() });
+      const confined = run(process.execPath, [...perm, entry, ...args], { cwd: fixture?.cwd ?? work, env: binEnv() });
       expect(confined.stderr).toBe('');
       expect(confined.status).toBe(0);
-      expect(confined.stdout).toBe(plain.stdout);
+      if (args[0] === '--version') {
+        expect(confined.stdout).toBe(plain.stdout);
+      } else {
+        // The plain run went through the launcher (which sets the umask itself) and the confined one is direct: only the
+        // permission fields and the inherited umask differ.
+        const direct = CheckOk.parse(JSON.parse(confined.stdout));
+        expect(direct).toEqual({ ...CheckOk.parse(JSON.parse(plain.stdout)), launcher: false, mode: 'direct', umaskInherited: direct.umaskInherited });
+      }
     }
     // The same flags deny what the binary must not do: a connection to the mock, fetch, and a child process.
     const deny = [

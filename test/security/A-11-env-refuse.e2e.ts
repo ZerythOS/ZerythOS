@@ -175,13 +175,22 @@ describe('A-11 (env): marked as ignored', () => {
   });
 
   // 7
-  it('a clean environment gives no markers; an unrelated name with control characters is not echoed', () => {
+  it('a clean environment gives no markers; an unrelated name with control characters is not echoed; a reserved-prefix name is removed and only counted', () => {
     const scn = makeScenario(p, 'clean');
     expect(ok(run(scn, {})).markers).toEqual([]);
-    const r = run(scn, { 'ZZ\u001b[31m': '1', NODE_ENV: 'x', HTTP_PROXY_X: 'y', NODE_TLS_REJECT_UNAUTHORIZED_X: 'z' });
+    const r = run(scn, { 'ZZ\u001b[31m': '1', HTTP_PROXY_X: 'y', NOT_NODE_ENV: 'z' });
     expect(ok(r).markers).toEqual([]);
     expect(r.stdout + r.stderr).not.toContain('\u001b');
     expect(r.stdout + r.stderr).not.toContain('ZZ');
+    // NODE_ENV and a name that only looks like a refused one start with a reserved prefix: the launcher removes them, and
+    // the output says how many, not which (they are in no fixed table).
+    const prefixed = run(scn, { NODE_ENV: 'x', NODE_TLS_REJECT_UNAUTHORIZED_X: 'z' });
+    const markers = ok(prefixed).markers;
+    expect(markers).toHaveLength(1);
+    expect(markers[0]).toMatchObject({ id: 'env-stripped', level: 'red' });
+    expect(markers[0]?.message.startsWith('2 other environment variable(s) with a reserved prefix were set; the launcher removed them')).toBe(true);
+    expect(prefixed.stdout + prefixed.stderr).not.toContain('NODE_ENV');
+    expect(prefixed.stdout + prefixed.stderr).not.toContain('REJECT_UNAUTHORIZED_X');
     // Even next to a real marker, the odd name stays out.
     const mixed = run(scn, { 'ZZ\u001b[31m': '1', SSL_CERT_FILE: '/x' });
     expect(ok(mixed).markers).toHaveLength(1);
