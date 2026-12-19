@@ -39,7 +39,7 @@
     "test:security": "vitest run --config test/security/vitest.config.ts"
   },
   "devDependencies": {
-    "@types/node": "26.6.11",
+    "@types/node": "26.6.12",
     "esbuild": "0.28.2",
     "fast-check": "4.11.0",
     "oxlint": "1.97.0",
