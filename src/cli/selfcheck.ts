@@ -103,7 +103,7 @@ export function errnoOf(e: unknown): string {
 // --- the Node floor ------------------------------------------------------------------------------------------------------
 
 function parts(version: string): readonly [number, number, number] | undefined {
-  const m = /^(\d{1,6})\.(\d{1,6})\.(\d{1,6})(?:[-+].*)?$/.exec(version);
+  const m = /^(\d{1,6})\.(\d{1,6})\.(\d{1,6})(?:\+.*)?$/.exec(version);
   if (m === null) return undefined;
   return [Number(m[1]), Number(m[2]), Number(m[3])];
 }

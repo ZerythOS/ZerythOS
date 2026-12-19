@@ -468,8 +468,8 @@ describe('N17: a node.config.json in the working directory', () => {
 
 describe('the Node release', () => {
   it('is 26.15.1 or newer in major 26 (the floor the launcher and the self-check state)', () => {
-    const [major, minor] = process.versions.node.split('.').map(Number);
+    const [major = 0, minor = 0, patch = 0] = process.versions.node.split('.').map(Number);
     expect(major).toBe(26);
-    expect(minor).toBeGreaterThanOrEqual(15);
+    expect(minor > 15 || (minor === 15 && patch >= 1)).toBe(true);
   });
 });
