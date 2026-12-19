@@ -57,11 +57,11 @@ What the permission model does not do:
 
 > `--permission` blocks native addons, workers, WASI, the inspector and FFI, and blocks writes made through Node's fs API outside the config, data, runtime and workspace roots. It does not confine writes made through child processes (the shell tool) or `node:sqlite`; it does not stop the fs API following a symlink that sits inside a root and points outside it; it does not limit reads: zeryth can read any file your user can read; and it gives no egress control: `--allow-net` is all-or-nothing. Until the netns job (A-12, P1-11) exists there is no egress proof.
 
-Needs Node 26.14.0 or newer in major 26 (zeryth checks this at start and refuses an older one).
+Needs Node 26.15.0 or newer in major 26 (zeryth checks this at start and refuses an older one).
 
 ## Development
 
-Needs Node 26.14.0 or newer (26.x).
+Needs Node 26.15.0 or newer (26.x).
 
 ```
 npm ci --ignore-scripts

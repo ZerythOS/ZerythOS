@@ -30,7 +30,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '26.14.0'
+          node-version: '26.15.0'
           package-manager-cache: false
       - name: SPDX headers
         run: node scripts/check-spdx.mjs
@@ -87,7 +87,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '26.14.0'
+          node-version: '26.15.0'
           package-manager-cache: false
       - name: Refuse repo-supplied package-manager config (before any npm command)
         run: |
@@ -118,7 +118,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '26.14.0'
+          node-version: '26.15.0'
           package-manager-cache: false
       - name: Refuse repo-supplied package-manager config (before any npm command)
         run: |
@@ -152,7 +152,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '26.14.0'
+          node-version: '26.15.0'
           package-manager-cache: false
       - name: Refuse repo-supplied package-manager config (before any npm command)
         run: |
@@ -184,7 +184,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '26.14.0'
+          node-version: '26.15.0'
           package-manager-cache: false
       - name: Refuse repo-supplied package-manager config (before any npm command)
         run: |
@@ -218,7 +218,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '26.14.0'
+          node-version: '26.15.0'
           package-manager-cache: false
       - name: Refuse repo-supplied package-manager config (before any npm command)
         run: |
@@ -250,7 +250,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '26.14.0'
+          node-version: '26.15.0'
           package-manager-cache: false
       - name: Refuse repo-supplied package-manager config (before any npm command)
         run: |
@@ -281,7 +281,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '26.14.0'
+          node-version: '26.15.0'
           package-manager-cache: false
       - name: Refuse repo-supplied package-manager config (before any npm command)
         run: |
@@ -351,7 +351,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '26.14.0'
+          node-version: '26.15.0'
           package-manager-cache: false
       - name: Signed-off-by on every non-merge commit
         env:

@@ -467,9 +467,9 @@ describe('N17: a node.config.json in the working directory', () => {
 });
 
 describe('the Node release', () => {
-  it('is 26.14.0 or newer in major 26 (the floor the launcher and the self-check state)', () => {
+  it('is 26.15.0 or newer in major 26 (the floor the launcher and the self-check state)', () => {
     const [major, minor] = process.versions.node.split('.').map(Number);
     expect(major).toBe(26);
-    expect(minor).toBeGreaterThanOrEqual(14);
+    expect(minor).toBeGreaterThanOrEqual(15);
   });
 });
