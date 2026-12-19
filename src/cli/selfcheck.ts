@@ -34,7 +34,7 @@ import {
 } from '../config/index.ts';
 
 /** One floor, three places: here, `engines.node` in package.json and every Node pin in the CI workflow (a test compares them). */
-export const NODE_FLOOR = '26.14.0';
+export const NODE_FLOOR = '26.15.0';
 
 /** Scopes zeryth never takes: has() must be false for each. Not `fs.vfs`: no scope name proves it on this Node. */
 export const SCOPES_NEVER = ['addon', 'worker', 'wasi', 'inspector', 'ffi', 'openssl.store'] as const;
@@ -108,7 +108,7 @@ function parts(version: string): readonly [number, number, number] | undefined {
   return [Number(m[1]), Number(m[2]), Number(m[3])];
 }
 
-/** Major 26 and at least NODE_FLOOR, compared per component as numbers (a string compare puts 26.9.0 above 26.14.0). */
+/** Major 26 and at least NODE_FLOOR, compared per component as numbers (a string compare puts 26.9.0 above 26.15.0). */
 export function nodeVersionOk(version: string): boolean {
   const have = parts(version);
   const floor = parts(NODE_FLOOR);

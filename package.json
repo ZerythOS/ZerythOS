@@ -20,7 +20,7 @@
     "TRADEMARKS.md"
   ],
   "engines": {
-    "node": ">=26.14.0 <27"
+    "node": ">=26.15.0 <27"
   },
   "scripts": {
     "lint": "node scripts/check-spdx.mjs && node scripts/lint-personal.mjs && npm run lint:arch-checks && npm run oxlint && npm run lint:arch-selftest",

@@ -137,7 +137,7 @@ export function fakeSelfcheck(over: FakeSelfcheckOptions = {}): SelfCheckContext
     pathFs: over.pathFs ?? identityPathFs,
     cwd: over.cwd ?? '/fake/workspace',
     install: over.install ?? '/fake/install/node_modules/zerythos',
-    nodeVersion: over.nodeVersion ?? '26.14.0',
+    nodeVersion: over.nodeVersion ?? '26.15.0',
     launchStripped: 'launchStripped' in over ? over.launchStripped : undefined,
     pid: 4242,
     clock: () => {
