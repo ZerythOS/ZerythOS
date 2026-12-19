@@ -226,6 +226,19 @@ test('one Node floor in three places: the self-check, engines.node and every nod
   assert.deepEqual(lock.packages[''].bin, pkg.bin);
 });
 
+test('the L-1 release test states the same floor as NODE_FLOOR', () => {
+  const src = readFileSync(join(root, 'src/cli/selfcheck.ts'), 'utf8');
+  const floor = /export const NODE_FLOOR = '(\d+)\.(\d+)\.(\d+)';/.exec(src);
+  assert.ok(floor, 'NODE_FLOOR is a plain constant in selfcheck.ts');
+  const [, major, minor, patch] = floor;
+  const l1 = readFileSync(join(root, 'test/security/L-1-node-contract.test.ts'), 'utf8');
+  assert.ok(l1.includes('expect(major).toBe(' + major + ');'), 'L-1 asserts major ' + major);
+  assert.ok(
+    l1.includes('expect(minor > ' + minor + ' || (minor === ' + minor + ' && patch >= ' + patch + ')).toBe(true);'),
+    'L-1 asserts the ' + major + '.' + minor + '.' + patch + ' floor',
+  );
+});
+
 test('package.json wires the scripts the lint job and npm test call', () => {
   assert.equal(pkg.scripts.oxlint, 'node scripts/run-oxlint.mjs');
   assert.equal(pkg.scripts['lint:arch-checks'], 'node scripts/check-arch.mjs');
