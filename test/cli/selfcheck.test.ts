@@ -294,16 +294,16 @@ describe('grants (C-L.2 c)', () => {
 });
 
 describe('Node floor (C-L.2 d)', () => {
-  it('refuse 25.9.0, 26.9.0, 26.12.0, 26.12.1, 26.13.1, 26.14.0, 27.0.0; accept 26.15.0, 26.15.1, 26.100.0', () => {
-    for (const v of ['25.9.0', '26.9.0', '26.12.0', '26.12.1', '26.13.1', '26.14.0', '26.14.1', '27.0.0', '26.0.0', '1.0.0', '', 'v26.15.0', '26.15', 'abc']) expect(nodeVersionOk(v), v).toBe(false);
-    for (const v of ['26.15.0', '26.15.1', '26.100.0', '26.15.0-rc.1']) expect(nodeVersionOk(v), v).toBe(true);
-    expect(NODE_FLOOR).toBe('26.15.0');
+  it('refuse 25.9.0, 26.9.0, 26.12.0, 26.12.1, 26.13.1, 26.14.0, 26.15.0, 27.0.0; accept 26.15.1, 26.100.0', () => {
+    for (const v of ['25.9.0', '26.9.0', '26.12.0', '26.12.1', '26.13.1', '26.14.0', '26.14.1', '26.15.0', '26.15.0-rc.1', '27.0.0', '26.0.0', '1.0.0', '', 'v26.15.1', '26.15', 'abc']) expect(nodeVersionOk(v), v).toBe(false);
+    for (const v of ['26.15.1', '26.15.2', '26.100.0', '26.15.1-rc.1']) expect(nodeVersionOk(v), v).toBe(true);
+    expect(NODE_FLOOR).toBe('26.15.1');
   });
 
   it('property: the compare is numeric per component (never a string compare)', () => {
     fc.assert(
       fc.property(fc.integer({ min: 0, max: 999 }), fc.integer({ min: 0, max: 999 }), (minor, patch) => {
-        expect(nodeVersionOk('26.' + String(minor) + '.' + String(patch))).toBe(minor > 15 || (minor === 15 && patch >= 0));
+        expect(nodeVersionOk('26.' + String(minor) + '.' + String(patch))).toBe(minor > 15 || (minor === 15 && patch >= 1));
         expect(nodeVersionOk('27.' + String(minor) + '.' + String(patch))).toBe(false);
       }),
     );
@@ -312,7 +312,7 @@ describe('Node floor (C-L.2 d)', () => {
   it('a Node below the floor is refused by the self-check, with the floor named and nothing else', () => {
     const r = selfCheck(fakeSelfcheck({ nodeVersion: '26.12.1' }), ENV);
     expect(codes(r)).toEqual(['node-version']);
-    expect(r.issues[0]?.message).toContain('26.15.0');
+    expect(r.issues[0]?.message).toContain('26.15.1');
   });
 });
 
